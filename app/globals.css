@@ -1,0 +1,53 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 120 20% 98%;
+  --foreground: 135 18% 11%;
+  --card: 0 0% 100%;
+  --card-foreground: 135 18% 11%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 135 18% 11%;
+  --primary: 132 52% 19%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 90 22% 95%;
+  --secondary-foreground: 132 52% 19%;
+  --muted: 100 12% 94%;
+  --muted-foreground: 135 8% 42%;
+  --accent: 78 78% 54%;
+  --accent-foreground: 132 52% 13%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 100 12% 88%;
+  --input: 100 12% 88%;
+  --ring: 132 52% 19%;
+  --radius: 0.7rem;
+}
+
+@layer base {
+  * { @apply border-border; }
+  html { background: #fafbf9; }
+  body { @apply bg-background text-foreground; font-feature-settings: "tnum" 1, "cv11" 1; }
+  button, input, select, textarea { font: inherit; }
+}
+
+@layer utilities {
+  .text-balance { text-wrap: balance; }
+  .tabular-nums { font-variant-numeric: tabular-nums; }
+}
+
+* { scrollbar-width: thin; scrollbar-color: #d7dfd6 transparent; }
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-thumb { background: #d7dfd6; border-radius: 999px; }
+
+@keyframes rise-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.animate-rise-in { animation: rise-in 320ms ease-out both; }
+.field { width: 100%; border: 1px solid #dfe7dc; border-radius: 8px; background: #fff; padding: 9px 10px; font-size: 12px; color: #243027; outline: none; transition: border-color .15s, box-shadow .15s; }
+.field:focus { border-color: #174A24; box-shadow: 0 0 0 3px rgba(23,74,36,.09); }
+.table-head { border-bottom: 1px solid #edf1eb; color: #939d95; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
+.table-head th { padding: 12px 8px; }
+.table-head th:first-child { padding-left: 16px; }
+.table-row { border-bottom: 1px solid #f0f3ef; transition: background .15s; }
+.table-row:hover { background: #fbfdf9; }
+.table-row:last-child { border-bottom: 0; }
