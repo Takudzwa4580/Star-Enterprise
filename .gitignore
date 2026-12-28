@@ -64,3 +64,8 @@ firebase-debug*.log
 /playwright-report/
 /blob-report/
 /.netlify/
+
+.npmrc
+playwright/.auth/
+firebase-export-*/
+.secret.local

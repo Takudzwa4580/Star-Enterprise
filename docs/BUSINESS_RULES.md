@@ -1,0 +1,4 @@
+# Transaction rules
+Ordinary checkout needs no approval. Worker proposals for products, added stock and unclassified expenses wait for owner review. Rejection changes no official stock or money. Record expenses using a small POS action. A creditor is a person or business Star Enterprise owes. Repayments reduce debt and the paying account together and cannot exceed outstanding debt.
+
+Basic accounting must reconcile revenue less historical cost of goods with gross profit, then deduct eligible operating expenses once. Preserve losses. Track purchases separately from expenses and preserve weighted-average inventory costs and sale-time snapshots. Never add unlike currencies without an approved rate. Tax, rounding, FX sources, settlement mapping, opening balances, shifts, returns and receipt policies remain open.

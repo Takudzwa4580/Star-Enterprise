@@ -1,0 +1,3 @@
+# Verification
+Start from npm ci. Run npm run typecheck, npm run lint, npm run build, npm test and npm run test:e2e. Record exit codes and exact versions. Keep browser captures and raw logs under ignored artifacts/M00.1. Compare equal viewport, fixture, browser, motion and font states. Investigate console failures and pixel changes independently.
+Vitest should cover calculations and validation. Playwright should exercise navigation and transaction flows for both roles. Add emulated Rules and Functions checks in M00.3. Exercise simultaneous sales, stale carts, retries, approval replay, insufficient balances, mismatched currencies, cost history, losses, suspension and worker denials. Smoke coverage alone cannot establish business correctness.
