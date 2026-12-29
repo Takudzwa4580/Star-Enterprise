@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bell } from 'lucide-react';
-import { collection, query, where, onSnapshot, orderBy, type Timestamp } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
-import { db, functions } from '@/lib/firebase';
+import { collection, query, where, limit, onSnapshot, orderBy, type Timestamp } from 'firebase/firestore';
+import { command, db } from '@/lib/firebase';
 import { Button, Badge } from './controls';
 
 type Notice = {
@@ -13,9 +12,9 @@ type Notice = {
   createdAt: Timestamp;
   readAt: Timestamp | null;
 };
-const mark = httpsCallable(functions, 'markNotificationRead');
+const mark = command('markNotificationRead');
 
-export default function Notifications({ uid, navigate }: { uid: string; navigate: (id: string) => void }) {
+export default function Notifications({ inbox, navigate }: { inbox: string; navigate: (id: string) => void }) {
   const [items, setItems] = useState<Notice[] | null>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -27,8 +26,9 @@ export default function Notifications({ uid, navigate }: { uid: string; navigate
           collection(db, 'notifications'),
           where('businessId', '==', 'star'),
           where('branchId', '==', 'main'),
-          where('recipientUid', '==', uid),
+          where('recipientUid', '==', inbox),
           orderBy('createdAt', 'desc'),
+          limit(50),
         ),
         { includeMetadataChanges: true },
         (s) =>
@@ -39,7 +39,7 @@ export default function Notifications({ uid, navigate }: { uid: string; navigate
           ),
         () => setItems(null),
       ),
-    [uid],
+    [inbox],
   );
   const unread = items?.filter((n) => !n.readAt) ?? [];
   async function read(list: Notice[]) {

@@ -22,7 +22,7 @@ const stock = productId => ({
   paymentStatus:'paid',accountId:'USD_CASH', purchaseDate:'2026-12-29',
 })
 const history = (name, id) => rows(name,'productId',id)
-const rejects = (data, code) => assert.rejects(owner.run(data), {code:'functions/'+code})
+const rejects = (data, code) => assert.rejects(owner.run(data), {code:code})
 
 test('opening inventory creates one linked movement, without payment, debt or expense', async () => {
   const request = {...create({quantityMilli:1500,buyingMinor:101}),requestId:randomUUID()}
@@ -147,7 +147,7 @@ test('guest, worker, suspended owner and foreign branch cannot mutate products',
   for (const c of [guest,worker]) {
     for (const op of [create(),stock(productId),{action:'archive',productId},
       {action:'edit',productId,payload:{name:'Spoof'}}]) {
-      await assert.rejects(c.run({...op,role:'owner'}),{code:'functions/permission-denied'})
+      await assert.rejects(c.run({...op,role:'owner'}),{code:'permission-denied'})
     }
   }
   const profile = db.doc('users/owner')

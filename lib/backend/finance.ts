@@ -1,7 +1,7 @@
 import { doc, type DocumentReference, type Transaction, type Timestamp } from 'firebase/firestore';
 import type { Money } from './contracts';
 import {
-  calendarDate, documentId, err, int, ownerCommand, read, scope, scoped, str, time, type Context, type Data,
+  calendarDate, documentId, err, fields, int, ownerCommand, read, scope, scoped, str, time, type Context, type Data,
 } from './core';
 import { exchange, rateMicros } from './money';
 
@@ -210,6 +210,3 @@ export const manageFinance = (ctx: Context, input: unknown) =>
     post(ctx, tx, { ...common, id: destination, before: other, direction: 'CREDIT', type: 'INTERNAL_TRANSFER' });
     return { transferId: key };
   });
-function fields(data: Data, keys: string[]) {
-  if (Object.keys(data).some((k) => !keys.includes(k))) err('invalid-argument', 'Invalid financial command');
-}

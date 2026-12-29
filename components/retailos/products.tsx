@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { collection, onSnapshot, query, where, type Timestamp } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
-import { db, functions } from '@/lib/firebase';
-import type { Product, Money } from '@/functions/src/contracts';
+import { collection, limit, onSnapshot, orderBy, query, where, type Timestamp } from 'firebase/firestore';
+import { command, db } from '@/lib/firebase';
+import type { Product, Money } from '@/lib/backend/contracts';
 import { Badge, Button, Card, FieldLabel, SearchBox } from './controls';
+import { explain } from './commands';
 
 type Item = Product & { id: string; unit: string; minimumStockMilli: number };
 type Mode = 'Add Product' | 'Edit Product' | 'Add Stock' | 'Archive Product' | 'Details';
@@ -34,6 +34,8 @@ export function useRecords<T>(name: string, productId?: string) {
       where('businessId', '==', 'star'),
       where('branchId', '==', 'main'),
       ...(productId ? [where('productId', '==', productId)] : []),
+      // Busy products gather long histories. The newest entries are enough on screen.
+      ...(name.startsWith('stock') ? [orderBy('createdAt', 'desc'), limit(100)] : []),
     );
     return onSnapshot(
       feed,
@@ -197,7 +199,7 @@ function Editor({
         throw new Error('Enter the creditor ID and name.');
       if (stock && !text('Purchase date')) throw new Error('Enter a purchase date.');
       if (stock && !amount('Quantity', 3)) throw new Error('Quantity must be greater than zero.');
-      const command = !owner
+      const request = !owner
         ? { type: stock ? 'ADD_STOCK' : 'NEW_PRODUCT', payload }
         : stock
           ? { action: 'stock', ...payload }
@@ -206,12 +208,9 @@ function Editor({
             : archive
               ? { action: 'archive', productId: item!.id }
               : { action: 'edit', productId: item!.id, payload };
-      const body = JSON.stringify(command);
+      const body = JSON.stringify(request);
       if (attempt.current?.body !== body) attempt.current = { body, id: crypto.randomUUID() };
-      await httpsCallable(
-        functions,
-        owner ? 'manageProduct' : 'submitProductRequest',
-      )({ ...command, requestId: attempt.current.id });
+      await command(owner ? 'manageProduct' : 'submitProductRequest')({ ...request, requestId: attempt.current.id });
       close(
         !owner
           ? 'Request submitted for approval.'
@@ -222,17 +221,7 @@ function Editor({
               : 'Product saved.',
       );
     } catch (failure) {
-      setError(
-        failure instanceof Error &&
-          (!('code' in failure) ||
-            [
-              'functions/invalid-argument',
-              'functions/already-exists',
-              'functions/failed-precondition',
-            ].includes(String(failure.code)))
-          ? failure.message
-          : 'Unable to confirm. Check your connection and retry.',
-      );
+      setError(explain(failure));
     } finally {
       lock.current = false;
       setBusy(false);

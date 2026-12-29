@@ -1,4 +1,5 @@
-import type { Money, Product } from '@/functions/src/contracts';
+import { useEffect, useState } from 'react';
+import type { Money, Product } from '@/lib/backend/contracts';
 import { Button, Card } from './controls';
 import { Failure, Stat } from './fields';
 import { businessDay, money } from './money';
@@ -7,12 +8,31 @@ import { useReport } from './report';
 
 type Item = Product & { id: string; unit: string; minimumStockMilli: number };
 type Go = (view: 'pos' | 'products' | 'accounts' | 'approvals' | 'creditors' | 'settings') => void;
-export default function Overview({ pending, go }: { pending: number; go: Go }) {
+
+// The shelf count must equal the costed count once every sale is in the accounts.
+function useMismatches(products: Item[] | null | undefined, unposted: boolean) {
+  const pools = useRecords<{ id: string; quantityMilli: number }>('productFinancials');
+  const [found, setFound] = useState<Item[]>([]);
+  useEffect(() => {
+    if (!products || !pools) return;
+    // The two lists update separately, so wait for them to settle.
+    const timer = window.setTimeout(() => {
+      if (unposted) return setFound([]);
+      const counted = new Map(pools.map((p) => [p.id, p.quantityMilli]));
+      setFound(products.filter((p) => counted.get(p.id) !== p.quantityMilli));
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [products, pools, unposted]);
+  return found;
+}
+
+export default function Overview({ pending, unposted, go }: { pending: number; unposted: boolean; go: Go }) {
   const today = businessDay();
   const { report: r, error, loading, refresh } = useReport(today, today);
   const products = useRecords<Item>('products');
   const accounts = useRecords<{ id: string; accountId?: string; balanceMinor: number; opened: boolean }>('financialAccounts');
   const debts = useRecords<{ id: string; status?: string; outstanding?: Money; dueDate?: string | null }>('creditors');
+  const mismatches = useMismatches(products, unposted);
   const active = products?.filter((p) => p.active) ?? [];
   const low = active.filter((p) => p.quantityMilli <= p.minimumStockMilli).sort((a, b) => a.quantityMilli - b.quantityMilli);
   const open = accounts?.filter((a) => a.opened) ?? [];
@@ -23,6 +43,13 @@ export default function Overview({ pending, go }: { pending: number; go: Go }) {
         <Card className="flex flex-wrap items-center justify-between gap-3 border-[#f0d9a8] bg-[#fffaf0] p-4">
           <span>Set the opening balances for both accounts before selling.</span>
           <Button onClick={() => go('accounts')}>Set up accounts</Button>
+        </Card>
+      )}
+      {!!mismatches.length && (
+        <Card className="space-y-1 border-[#f0d9a8] bg-[#fffaf0] p-4">
+          <p role="alert" className="font-semibold">Stock does not match the sales records. Count these products and check recent sales.</p>
+          {mismatches.slice(0, 5).map((p) => <p key={p.id}>{p.name}</p>)}
+          {mismatches.length > 5 && <p>And {mismatches.length - 5} more</p>}
         </Card>
       )}
       <div className="flex items-center justify-between">

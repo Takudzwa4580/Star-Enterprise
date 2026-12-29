@@ -1,46 +1,210 @@
 rules_version = '2';
+// There is no server. These rules are the only thing between a client and the books.
+//   Workers: create a receipt with the matching stock decrease, submit requests, read what they need to sell.
+//   Owners:  run the accounts. History is create-only, and nothing can be deleted.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function scoped(data) {
-      return data.businessId == 'star' && data.branchId == 'main';
-    }
-    function member() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-    }
+    function path(name, id) { return /databases/$(database)/documents/$(name)/$(id); }
+    function scoped(data) { return data.businessId == 'star' && data.branchId == 'main'; }
+    function member() { return get(path('users', request.auth.uid)).data; }
     function active() {
       return request.auth != null && scoped(member()) && member().uid == request.auth.uid
-        && member().active == true && member().role in ['owner','worker'];
+        && member().active == true && member().role in ['owner', 'worker'];
     }
     function owner() { return active() && member().role == 'owner'; }
+    function worker() { return active() && member().role == 'worker'; }
+    function before() { return resource.data; }
+    function after() { return request.resource.data; }
+    function changed() { return after().diff(before()).affectedKeys(); }
+    function kept() { return scoped(before()) && scoped(after()); }
+    function amount(value) { return value is int && value >= 0; }
+    function positive(value) { return value is int && value > 0; }
+
     match /users/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid && scoped(resource.data);
       allow read: if owner() && scoped(resource.data);
+      // Nobody can create, promote or edit an owner from the app.
+      allow create: if owner() && scoped(after()) && after().uid == uid && after().role == 'worker'
+        && after().active == true && after().name is string && after().createdBy == request.auth.uid;
+      allow update: if owner() && kept() && before().role == 'worker'
+        && changed().hasOnly(['name', 'phone', 'active', 'updatedAt', 'updatedBy'])
+        && after().active is bool && after().name is string && after().updatedBy == request.auth.uid;
+    }
+
+    // ---- Selling ----
+    // Checks one stock decrease against its line on the new receipt in the same transaction.
+    function sold(id) {
+      let saleId = after().lastSaleId;
+      let sale = getAfter(path('sales', saleId)).data;
+      let i = sale.items[id];
+      let line = sale.lines[i];
+      // Rules have no loops. Each product proves its own step of the running total instead.
+      let sum = sale.running[i];
+      let last = i == 0 ? {'USD': 0, 'ZiG': 0} : sale.running[i - 1];
+      return changed().hasOnly(['quantityMilli', 'lastSaleId', 'updatedAt'])
+        && after().updatedAt == request.time
+        && before().active == true
+        && !exists(path('sales', saleId))
+        && sale.actorUid == request.auth.uid
+        && line.keys().hasOnly(['productId', 'name', 'unit', 'quantityMilli', 'price', 'subtotalMinor'])
+        && line.productId == id && line.name == before().name && line.unit == before().unit
+        && line.price == before().sellingPrice
+        && positive(line.quantityMilli) && positive(line.subtotalMinor)
+        && line.subtotalMinor == (line.price.minor * line.quantityMilli + 500) / 1000
+        && sum.USD == last.USD + (line.price.currency == 'USD' ? line.subtotalMinor : 0)
+        && sum.ZiG == last.ZiG + (line.price.currency == 'ZiG' ? line.subtotalMinor : 0)
+        && after().quantityMilli == before().quantityMilli - line.quantityMilli
+        && after().quantityMilli >= 0;
     }
     match /products/{id} {
       allow read: if active() && scoped(resource.data);
+      allow create: if owner() && scoped(after()) && after().id == id && amount(after().quantityMilli);
+      allow update: if active() && kept()
+        && ((owner() && after().id == id && amount(after().quantityMilli) && after().updatedAt == request.time) || sold(id));
     }
-    match /approvalRequests/{id} {
-      allow read: if active() && scoped(resource.data)
-        && (owner() || resource.data.submittedByUid == request.auth.uid);
+
+    function totals(s) {
+      let sums = s.running[s.lines.size() - 1];
+      let usd = sums.USD;
+      return s.rate == null
+        // Every line and the payment are in USD.
+        ? s.rateVersion == null && s.total.currency == 'USD' && sums.ZiG == 0 && s.usdMinor == usd && s.total.minor == usd
+        : converted(s, usd, sums.ZiG, get(path('exchangeRates', 'current')).data);
     }
-    match /notifications/{id} {
-      allow read: if active() && scoped(resource.data)
-        && resource.data.recipientUid == request.auth.uid;
+    function converted(s, usd, zig, rate) {
+      let r = rate.rateMicros;
+      return scoped(rate) && s.rateVersion == rate.version && s.rate.version == rate.version
+        && s.rate.zigPerUsd == rate.zigPerUsd && s.rate.configuredAt == rate.createdAt
+        && s.usdMinor == usd + (zig * 1000000 + r / 2) / r
+        && (s.total.currency == 'USD'
+          ? s.total.minor == s.usdMinor
+          : s.total.currency == 'ZiG' && s.total.minor == zig + (usd * r + 500000) / 1000000);
+    }
+    function paid(s) {
+      return s.paymentMethod == 'USD Cash'
+        ? s.payment.keys().hasOnly(['tenderedMinor', 'changeMinor']) && amount(s.payment.changeMinor)
+          && s.payment.tenderedMinor is int && s.payment.tenderedMinor - s.payment.changeMinor == s.total.minor
+        : s.paymentMethod == 'USD Online' && s.payment.keys().hasOnly(['confirmed', 'confirmedMinor', 'reference'])
+          && s.payment.confirmed == true && s.payment.confirmedMinor == s.total.minor;
+    }
+    function receipt(id, s) {
+      return s.keys().hasOnly(['businessId', 'branchId', 'saleId', 'receiptNumber', 'total', 'paymentMethod', 'payment',
+          'actorUid', 'cashierName', 'status', 'posted', 'usdMinor', 'rate', 'rateVersion', 'lines', 'items', 'running',
+          'fingerprint', 'createdAt'])
+        && s.saleId == id && id.matches('^[0-9a-f]{24}$') && s.receiptNumber == 'SE-' + id[0:12].upper()
+        && s.actorUid == request.auth.uid && s.cashierName == member().name
+        && s.status == 'COMPLETED' && s.posted == false && s.createdAt == request.time
+        && s.fingerprint is string && s.fingerprint.size() == 64
+        && s.lines is list && s.lines.size() > 0 && s.lines.size() <= 25 && s.items.size() == s.lines.size()
+        && s.running.size() == s.lines.size()
+        && positive(s.usdMinor) && positive(s.total.minor)
+        && s.usdMinor <= 100000000000 && s.total.minor <= 100000000000;
     }
     match /sales/{id} {
+      allow get: if active() && resource == null; // A till checks whether its sale already went through.
       allow read: if active() && scoped(resource.data)
         && (owner() || resource.data.actorUid == request.auth.uid);
+      allow create: if active() && scoped(after()) && receipt(id, after()) && paid(after()) && totals(after());
+      // A receipt never changes. The owner's app only marks it as entered in the accounts.
+      allow update: if owner() && kept() && changed().hasOnly(['posted'])
+        && before().posted == false && after().posted == true;
+    }
+    match /exchangeRates/{id} {
+      allow get: if active() && id == 'current' && (resource == null || scoped(resource.data));
+      allow read: if owner() && (resource == null || scoped(resource.data));
+      allow create: if owner() && rate();
+      allow update: if owner() && id == 'current' && scoped(before()) && rate();
+      function rate() {
+        return scoped(after()) && positive(after().rateMicros) && after().zigPerUsd is string
+          && after().version is string && after().createdAt == request.time && after().actorUid == request.auth.uid;
+      }
     }
     // Receipt heading only. Cashiers need it to print. Hold nothing confidential here.
     match /settings/business {
       allow get: if active() && (resource == null || scoped(resource.data));
+      allow create: if owner() && scoped(after());
+      allow update: if owner() && kept();
     }
-    // No client writes. Keep the owner allowlist disjoint from the matches above.
+
+    // ---- Requests that need the owner ----
+    // True only while this transaction is creating the caller's own request.
+    function submitting(id) {
+      return worker() && !exists(path('approvalRequests', id))
+        && getAfter(path('approvalRequests', id)).data.submittedByUid == request.auth.uid;
+    }
+    match /approvalRequests/{id} {
+      allow get: if active() && resource == null;
+      allow read: if active() && scoped(resource.data)
+        && (owner() || resource.data.submittedByUid == request.auth.uid);
+      allow create: if worker() && scoped(after()) && after().id == id
+        && after().keys().hasOnly(['businessId', 'branchId', 'id', 'type', 'payload', 'submittedByUid', 'submittedAt',
+          'createdAt', 'status', 'fingerprint'])
+        && after().type in ['NEW_PRODUCT', 'ADD_STOCK', 'EXPENSE'] && after().status == 'PENDING'
+        && after().submittedByUid == request.auth.uid
+        && after().submittedAt == request.time && after().createdAt == request.time
+        && after().payload is map
+        && !after().payload.keys().hasAny(['buyingMinor', 'accountId', 'creditorId', 'creditorName', 'dueDate']);
+      allow update: if owner() && kept() && before().status == 'PENDING' && after().status in ['APPROVED', 'REJECTED']
+        && changed().hasOnly(['status', 'reviewedByUid', 'reviewedAt', 'rejectionReason', 'resultProductId'])
+        && after().reviewedByUid == request.auth.uid && after().reviewedAt == request.time;
+    }
+    // Costs and accounts. A worker can hand these over but never read them back.
+    match /approvalDetails/{id} {
+      allow read: if owner() && (resource == null || scoped(resource.data));
+      allow create: if scoped(after()) && submitting(id)
+        && after().keys().hasOnly(['businessId', 'branchId', 'buyingMinor', 'accountId', 'creditor', 'createdAt']);
+      allow update: if owner() && kept() && changed().hasOnly(['reviewFingerprint', 'notes']);
+    }
+    match /notifications/{id} {
+      function mine() {
+        return resource.data.recipientUid == request.auth.uid || (resource.data.recipientUid == 'owners' && owner());
+      }
+      allow read: if active() && scoped(resource.data) && mine();
+      allow create: if active() && scoped(after()) && after().readAt == null && after().createdAt == request.time
+        && after().keys().hasOnly(['businessId', 'branchId', 'recipientUid', 'requestId', 'requestType', 'type', 'readAt', 'createdAt'])
+        && (owner() || (after().recipientUid == 'owners' && after().type == 'REQUEST_SUBMITTED' && submitting(after().requestId)));
+      allow update: if active() && kept() && mine() && changed().hasOnly(['readAt'])
+        && before().readAt == null && after().readAt == request.time;
+    }
+
+    // ---- Owner only: costs, balances and history ----
+    function ownerRead() { return owner() && (resource == null || scoped(resource.data)); }
+    function ownerCreate() { return owner() && scoped(after()); }
+    function ownerUpdate() { return owner() && kept() && after().updatedAt == request.time; }
+
+    match /productFinancials/{id} {
+      allow read: if ownerRead();
+      allow create: if ownerCreate() && pool();
+      allow update: if ownerUpdate() && pool() && after().currency == before().currency;
+      function pool() {
+        return amount(after().quantityMilli) && amount(after().valuationMinor) && amount(after().valuationUsdMinor);
+      }
+    }
+    match /financialAccounts/{id} {
+      allow read: if ownerRead();
+      allow create: if ownerCreate() && id in ['USD_CASH', 'USD_ONLINE'] && after().balanceMinor == 0 && after().opened == false;
+      allow update: if ownerUpdate() && amount(after().balanceMinor) && after().accountId == id && after().opened == true
+        && (before().opened == false || after().openingMinor == before().openingMinor);
+    }
+    match /creditors/{id} {
+      allow read: if ownerRead();
+      allow create: if ownerCreate() && positive(after().outstanding.minor) && after().status == 'OPEN';
+      allow update: if ownerUpdate() && changed().hasOnly(['outstanding', 'status', 'updatedAt'])
+        && amount(after().outstanding.minor) && after().outstanding.minor < before().outstanding.minor;
+    }
+    match /dailySummaries/{id} {
+      allow read: if ownerRead();
+      allow create: if ownerCreate() && after().date == id;
+      allow update: if owner() && kept() && after().date == id && after().salesCount == before().salesCount + 1;
+    }
+    // Permanent history: written once, never changed.
     match /{collection}/{id} {
-      allow read: if collection in ['approvalDetails','businesses','branches','productFinancials','stockMovements',
-        'stockPurchases','saleFinancials','expenses','financialAccounts','financialTransactions',
-        'creditors','creditorRepayments','cashierShifts','auditLogs','settings','exchangeRates']
-        && owner() && (resource == null || scoped(resource.data)); // An owner may await a first record.
+      function history() {
+        return collection in ['auditLogs', 'productKeys', 'stockPurchases', 'stockMovements', 'saleFinancials', 'expenses',
+          'financialTransactions', 'creditorRepayments'];
+      }
+      allow read: if (history() || collection in ['businesses', 'branches', 'settings']) && ownerRead();
+      allow create: if history() && ownerCreate();
     }
   }
 }

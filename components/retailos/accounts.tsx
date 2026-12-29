@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { collection, limit, onSnapshot, orderBy, query, where, type Timestamp } from 'firebase/firestore';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { db } from '@/lib/firebase';
-import type { Money } from '@/functions/src/contracts';
+import type { Money } from '@/lib/backend/contracts';
 import { Badge, Button, Card, FieldLabel, cn } from './controls';
 import { useCommand } from './commands';
 import Dialog from './dialog';
@@ -190,7 +190,8 @@ export default function Accounts() {
                 <Stat label="Creditor repayments" value={money(r.repaymentsMinor)} detail="Not an expense" />
                 <Stat label="Exchange difference" value={money(r.exchangeGainMinor)} detail="On ZiG debts, outside operating profit" alert={r.exchangeGainMinor < 0} />
               </div>
-              {!!r.purchases.unresolved && <p role="alert">{r.purchases.unresolved} purchases have unresolved settlement and are excluded.</p>}
+              {!!r.waiting && <p role="alert">Some sales are not in this report yet. Set both opening balances to add them.</p>}
+              {!!r.needsReview && <p role="alert">{r.needsReview} sales do not match the recorded stock or their own total. Count the stock and check those receipts.</p>}
               <Card title="Daily revenue and net profit (USD)">
                 <div className="h-64 p-3">
                   <ResponsiveContainer width="100%" height="100%">

@@ -1,7 +1,7 @@
 import { doc } from 'firebase/firestore';
 import { account, readRate, type Rate } from './finance';
 import { authorize, currency, digest, documentId, err, fields, int, read, scope, scoped, signedIn, str, time, transact, type Context } from './core';
-import { exchange, MAX_LINES, totalMinor } from './money';
+import { exchange, MAX_LINES, MAX_SALE, totalMinor } from './money';
 
 function parse(value: unknown) {
   const data = fields(value);
@@ -93,12 +93,17 @@ export async function completeSale(ctx: Context, input: unknown) {
     );
     // Round lines in their own currency, then convert the combined foreign subtotal once.
     const sums = { USD: 0, ZiG: 0 };
-    for (const { line } of lines) sums[line.price.currency] = int(sums[line.price.currency] + line.subtotalMinor);
+    // The total after each line. The rules check each step, because they cannot add up a list.
+    const running = lines.map(({ line }) => {
+      sums[line.price.currency] = int(sums[line.price.currency] + line.subtotalMinor);
+      return { ...sums };
+    });
     const rate: Rate | null = sums.ZiG || command.currency === 'ZiG' ? await readRate(ctx, tx) : null;
     if ((rate?.version ?? null) !== command.rateVersion)
       err('failed-precondition', 'Exchange rate changed. Refresh and confirm the rate.');
     const usdMinor = int(sums.USD + (sums.ZiG ? exchange(sums.ZiG, rate!.zigPerUsd, 'USD') : 0), 1);
     const minor = command.currency === 'USD' ? usdMinor : int(sums.ZiG + exchange(sums.USD, rate!.zigPerUsd, 'ZiG'), 1);
+    if (usdMinor > MAX_SALE || minor > MAX_SALE) err('invalid-argument', 'This sale is too large. Check the prices.');
     if (command.currency === 'ZiG' && exchange(minor, rate!.zigPerUsd, 'USD') !== usdMinor)
       err('failed-precondition', 'Payment cannot reconcile at this rate. Use USD.');
     const { payment } = command;
@@ -128,6 +133,7 @@ export async function completeSale(ctx: Context, input: unknown) {
       lines: lines.map((l) => l.line),
       // Each product's position in `lines`, so the rules can find its line.
       items: Object.fromEntries(lines.map((l, i) => [l.line.productId, i])),
+      running,
       fingerprint,
       createdAt: time(),
     });

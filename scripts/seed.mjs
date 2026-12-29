@@ -14,7 +14,7 @@ const auth=getAuth(), db=getFirestore(), batch=db.batch()
 function write(path, fields) {
   batch.set(db.doc(path),{businessId:'star',branchId:'main',createdAt:FieldValue.serverTimestamp(),...fields})
 }
-for(const uid of ['owner','worker1','worker2']){
+for(const uid of ['owner','owner2','worker1','worker2']){
   const email=uid+'@example.test', name='Demo '+uid
   const data={email,displayName:name,password:'Demo-only-937!',disabled:false}
   try { await auth.createUser({uid,...data}) }
@@ -22,7 +22,7 @@ for(const uid of ['owner','worker1','worker2']){
     if(error.code!=='auth/uid-already-exists') throw error
     await auth.updateUser(uid,data)
   }
-  write('users/'+uid,{uid,name,email,phone:'',active:true,role:uid==='owner'?'owner':'worker'})
+  write('users/'+uid,{uid,name,email,phone:'',active:true,role:uid.startsWith('owner')?'owner':'worker'})
 }
 write('businesses/star',{name:'Star Enterprise demo'})
 write('branches/main',{name:'Main Branch'})

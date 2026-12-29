@@ -44,7 +44,13 @@ const restock = (item, buyingMinor, quantityMilli = 1000) =>
 const rate = (zigPerUsd) =>
   owner.call('manageFinance', { action: 'setRate', requestId: command(), zigPerUsd });
 const quote = (c = worker) => c.call('getCheckoutRate', {});
-const checkout = (data, c = worker) => c.call('completeSale', data);
+const sell = (data, c = worker) => c.call('completeSale', data);
+// The cashier sells, then the owner's app enters the sale in the accounts.
+async function checkout(data, c) {
+  const result = await sell(data, c);
+  await owner.call('postSales');
+  return result;
+}
 const pay = (item, changes = {}) => ({
   requestId: command(),
   items: [item],
@@ -62,7 +68,7 @@ const electronic = (item, changes = {}) => ({
   confirmedMinor: 650,
   ...changes,
 });
-const fail = (p, code = 'failed-precondition') => assert.rejects(p, { code: 'functions/' + code });
+const fail = (p, code = 'failed-precondition') => assert.rejects(p, { code: code });
 const invalid = (p) => fail(p, 'invalid-argument');
 const forbidden = (p) => fail(p, 'permission-denied');
 const balances = () =>
@@ -131,6 +137,12 @@ test('worker sale needs no approval and receipt access is limited to the actor a
     'createdAt',
     'lines',
     'rateVersion',
+    'rate',
+    'usdMinor',
+    'posted',
+    'items',
+    'running',
+    'fingerprint',
   ]);
   keys(receipt.lines[0], ['productId', 'name', 'quantityMilli', 'unit', 'price', 'subtotalMinor']);
   assert.doesNotMatch(
@@ -252,7 +264,7 @@ test('stale price requires refreshed confirmation', async () => {
   await manage({ action: 'edit', productId: item.productId, payload: { sellingPrice } });
   const before = await snapshot();
   await assert.rejects(checkout(pay(item)), {
-    code: 'functions/failed-precondition',
+    code: 'failed-precondition',
     message: /price changed.*Refresh/i,
   });
   assert.deepEqual(await snapshot(), before);
@@ -267,7 +279,7 @@ test('missing and stale rates fail, cash and online ZiG retain the confirmed quo
   const old = await rate('20');
   const current = await rate('25.125');
   assert.deepEqual(await quote(), { version: current.version, zigPerUsd: '25.125' });
-  await denied(worker.read('exchangeRates/current'));
+  await denied(guest.read('exchangeRates/current'));
   await forbidden(quote(guest));
   const before = await snapshot();
   for (const changes of [{}, { rateVersion: old.version }])
@@ -290,7 +302,7 @@ test('missing and stale rates fail, cash and online ZiG retain the confirmed quo
   }
 });
 
-test('ZiG historical USD cost survives a rate change and legacy S04A purchase evidence is usable', async () => {
+test('ZiG historical USD cost survives a rate change and is charged when sold', async () => {
   await rate('20');
   const item = await create({
     currency: 'ZiG',
@@ -298,10 +310,6 @@ test('ZiG historical USD cost survives a rate change and legacy S04A purchase ev
     sellingMinor: 12000,
     quantityMilli: 1000,
   });
-  const ref = db.doc('productFinancials/' + item.productId);
-  const old = (await ref.get()).data();
-  delete old.valuationUsdMinor;
-  await ref.set(old);
   const { version } = await rate('40');
   const other = await create();
   await fail(checkout(pay(item)));
@@ -367,7 +375,7 @@ test('two cashiers racing for final stock cannot oversell', async () => {
   const [a, b] = await balances();
   const attempts = await Promise.allSettled([checkout(pay(item)), checkout(pay(item), peer)]);
   assert.equal(attempts.filter((x) => x.status === 'fulfilled').length, 1);
-  assert.equal(attempts.find((x) => x.status === 'rejected').reason.code, 'functions/failed-precondition');
+  assert.equal(attempts.find((x) => x.status === 'rejected').reason.code, 'failed-precondition');
   assert.deepEqual(await balances(), [a + 650, b]);
   assert.equal((await pool(item)).valuationMinor, 0);
   assert.equal((await worker.read('products/' + item.productId)).quantityMilli, 0);
@@ -450,4 +458,51 @@ test('every receipt reconciles to one ledger credit, historical COGS and account
   assert.equal(sales.length, 16);
   assert.deepEqual(totals, { revenue: 9120, cogs: 5803, grossProfit: 3317 });
   console.log('Completed receipts', sales.length, 'USD minor units', totals);
+});
+
+test('a sale waits for posting, keeps its own time and enters the accounts exactly once', async () => {
+  const item = await create({ quantityMilli: 3000 });
+  const before = await balances();
+  const result = await sell(pay(item));
+  assert.equal((await owner.read('sales/' + result.saleId)).posted, false);
+  assert.equal((await worker.read('products/' + item.productId)).quantityMilli, 2000);
+  assert.equal((await pool(item)).quantityMilli, 3000);
+  assert.deepEqual(await balances(), before);
+  await forbidden(worker.call('postSales'));
+  // Two owner devices posting at once.
+  const second = await client('owner2');
+  const results = await Promise.all([owner.call('postSales'), second.call('postSales'), owner.call('postSales')]);
+  assert.ok(results.every((r) => r.waiting === 0));
+  assert.deepEqual(await balances(), [before[0] + 650, before[1]]);
+  assert.equal((await pool(item)).quantityMilli, 2000);
+  const receipt = await owner.read('sales/' + result.saleId);
+  assert.equal(receipt.posted, true);
+  const [entry, ...extra] = await ledger(result);
+  assert.deepEqual(extra, []);
+  assert.ok(entry.createdAt.isEqual((await db.doc('sales/' + result.saleId).get()).get('createdAt')));
+});
+
+test('new stock is averaged with what is left after waiting sales', async () => {
+  const item = await create({ quantityMilli: 2000, buyingMinor: 100 });
+  const result = await sell(pay(item));
+  await restock(item, 300);
+  assert.equal((await financial(result)).cogsUsdMinor, 100);
+  const f = await pool(item);
+  assert.deepEqual([f.quantityMilli, f.valuationMinor, f.averageCostMicros], [2000, 400, '2000000']);
+  assert.equal((await worker.read('products/' + item.productId)).quantityMilli, 2000);
+});
+
+test('the largest cart passes the security rules in both currencies, one more product does not', async () => {
+  const { version } = await rate('25.5');
+  const items = [];
+  for (let i = 0; i < 26; i++) {
+    const currency = i % 2 ? 'ZiG' : 'USD';
+    items.push(await create({ name: 'Line ' + i, currency, sellingMinor: 333 + i }));
+  }
+  const cart = { items: items.slice(0, 25), rateVersion: version, tenderedMinor: 10000000 };
+  for (const currency of ['USD', 'ZiG']) {
+    const result = await checkout(pay(null, { ...cart, currency }));
+    assert.equal((await financial(result)).costs.length, 25);
+  }
+  await invalid(sell(pay(null, { ...cart, items })));
 });

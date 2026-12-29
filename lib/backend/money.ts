@@ -1,6 +1,8 @@
 import { err, int } from './core';
 /** Carts are limited so the security rules can check every line. */
 export const MAX_LINES = 25;
+/** Keeps one mistaken price from overflowing the account balances. The rules enforce it too. */
+export const MAX_SALE = 100_000_000_000;
 export const roundedRatio = (numerator: bigint, denominator: bigint) => (numerator + denominator / 2n) / denominator;
 export const totalMinor = (unitMinor: number, quantityMilli: number) =>
   int(Number((BigInt(unitMinor) * BigInt(quantityMilli) + 500n) / 1000n));

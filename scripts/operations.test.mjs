@@ -9,7 +9,7 @@ const owner = await client('owner'),
   guest = await client('guest');
 const today = new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 10);
 const id = () => randomUUID();
-const fails = (p, code) => assert.rejects(p, { code: 'functions/' + code });
+const fails = (p, code) => assert.rejects(p, { code: code });
 const expense = (changes = {}) => ({
   requestId: id(),
   description: 'Packaging bags',
@@ -192,8 +192,9 @@ test('report reconciles sales, costs, expenses and signed losses to source recor
     currency: 'USD',
     tenderedMinor: 1000,
   });
+  const r = await report(); // Posts the waiting sale first.
+  assert.deepEqual([r.waiting, r.needsReview], [0, 0]);
   const cost = (await owner.read('saleFinancials/' + sale.saleId)).cogsUsdMinor;
-  const r = await report();
   assert.equal(r.salesCount, 1);
   assert.equal(r.revenueMinor, 700);
   assert.equal(r.cogsMinor, cost);
@@ -201,7 +202,7 @@ test('report reconciles sales, costs, expenses and signed losses to source recor
   assert.equal(r.expensesMinor, 1250 + 700);
   assert.equal(r.netProfitMinor, 700 - cost - 1950);
   assert.ok(r.netProfitMinor < 0);
-  assert.deepEqual(r.purchases, { paidMinor: 0, creditMinor: 500, unresolved: 0 });
+  assert.deepEqual(r.purchases, { paidMinor: 0, creditMinor: 500 });
   assert.equal(r.repaymentsMinor, 1000 + 200 + 500);
   assert.equal(r.exchangeGainMinor, 200);
   assert.equal(r.daily.length, 1);
@@ -215,15 +216,35 @@ test('report reconciles sales, costs, expenses and signed losses to source recor
 
 test('report places records on the Harare business day and validates its period', async () => {
   // 23:30 on 1 March and 00:30 on 2 March in Harare are the same UTC date.
-  const base = { businessId: 'star', branchId: 'main', revenueUsdMinor: 100, cogsUsdMinor: 40 };
-  await db.doc('saleFinancials/tz-a').set({ ...base, createdAt: new Date('2026-03-01T21:30:00Z') });
-  await db.doc('saleFinancials/tz-b').set({ ...base, createdAt: new Date('2026-03-01T22:30:00Z') });
-  await db.doc('saleFinancials/tz-other').set({ ...base, branchId: 'x', createdAt: new Date('2026-03-01T21:30:00Z') });
+  const base = {
+    businessId: 'star', branchId: 'main', actorUid: 'worker1', cashierName: 'Demo worker1', posted: false, rate: null,
+    paymentMethod: 'USD Cash', usdMinor: 100, total: { currency: 'USD', minor: 100 },
+    lines: [{ productId: 'rice', name: 'Rice', unit: 'each', quantityMilli: 100, price: { currency: 'USD', minor: 1000 }, subtotalMinor: 100 }],
+  };
+  await db.doc('sales/tz-a').set({ ...base, createdAt: new Date('2026-03-01T21:30:00Z') });
+  await db.doc('sales/tz-b').set({ ...base, createdAt: new Date('2026-03-01T22:30:00Z') });
+  await db.doc('sales/tz-other').set({ ...base, branchId: 'x', createdAt: new Date('2026-03-01T21:30:00Z') });
   const both = await report('2026-03-01', '2026-03-02');
   assert.deepEqual(both.daily.map((d) => [d.date, d.revenueMinor]), [['2026-03-01', 100], ['2026-03-02', 100]]);
   assert.equal((await report('2026-03-01', '2026-03-01')).revenueMinor, 100);
   for (const [from, to] of [['2026-03-02', '2026-03-01'], ['2026-01-01', '2026-12-31'], ['x', today]])
     await fails(report(from, to), 'invalid-argument');
+});
+
+test('a sale beyond the recorded stock is entered and flagged, never lost or hidden', async () => {
+  const line = { productId: 'gone', name: 'Gone', unit: 'each', quantityMilli: 1000, price: { currency: 'USD', minor: 100 }, subtotalMinor: 100 };
+  await db.doc('sales/tampered').set({
+    businessId: 'star', branchId: 'main', actorUid: 'worker1', cashierName: 'Demo worker1', posted: false, rate: null,
+    paymentMethod: 'USD Cash', usdMinor: 100, total: { currency: 'USD', minor: 100 }, lines: [line], createdAt: new Date('2026-04-01T10:00:00Z'),
+  });
+  const flagged = await report('2026-04-01', '2026-04-01');
+  assert.deepEqual([flagged.revenueMinor, flagged.cogsMinor, flagged.needsReview], [100, 0, 1]);
+  // Listed goods worth more than the recorded total.
+  await db.doc('sales/tampered-total').set({
+    ...(await db.doc('sales/tampered').get()).data(), posted: false, usdMinor: 40, total: { currency: 'USD', minor: 40 },
+    lines: [{ ...line, productId: 'rice', quantityMilli: 100 }],
+  });
+  assert.equal((await report('2026-04-01', '2026-04-01')).needsReview, 2);
 });
 
 test('every account balance equals its posted ledger', async () => {

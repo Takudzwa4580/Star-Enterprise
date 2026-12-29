@@ -7,21 +7,26 @@ import { manageProduct } from './products';
 import { completeSale, getCheckoutRate } from './sales';
 import { manageWorker } from './workers';
 
+type Command = (ctx: Context, input: unknown) => Promise<unknown>;
+// Enter waiting sales first, so balances and average costs are current before they are used.
+const current =
+  (run: Command, actions?: string[]): Command =>
+  async (ctx, input) => {
+    if (!actions || actions.includes(String((input as { action?: unknown } | null)?.action))) await postSales(ctx);
+    return run(ctx, input);
+  };
+
 export const commands = {
   completeSale,
   getCheckoutRate,
   getReport,
-  manageCreditor,
-  manageFinance,
-  // Post waiting sales first so new stock is averaged with the stock actually left.
-  manageProduct: async (ctx: Context, input: unknown) => {
-    if ((input as { action?: unknown } | null)?.action === 'stock') await postSales(ctx);
-    return manageProduct(ctx, input);
-  },
+  manageCreditor: current(manageCreditor, ['repay']),
+  manageFinance: current(manageFinance, ['transfer']),
+  manageProduct: current(manageProduct, ['stock']),
   manageWorker,
   markNotificationRead,
   postSales,
-  recordExpense,
+  recordExpense: current(recordExpense),
   reviewApproval,
   submitProductRequest,
   updateSettings,

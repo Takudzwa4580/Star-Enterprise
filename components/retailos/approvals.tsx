@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { doc, onSnapshot, type Timestamp } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
-import { db, functions } from '@/lib/firebase';
+import { AppError } from '@/lib/backend';
+import { command, db } from '@/lib/firebase';
 import { Button, Card, Badge, FieldLabel } from './controls';
 import { decimal, quantity, useRecords } from './products';
 
@@ -38,7 +38,7 @@ type Private = {
   buyingMinor: number;
   notes?: string;
 };
-const review = httpsCallable(functions, 'reviewApproval');
+const review = command('reviewApproval');
 
 function Detail({
   request: r,
@@ -85,13 +85,7 @@ function Detail({
       done(reject ? 'Request rejected.' : 'Request approved.');
     } catch (failure) {
       setError(
-        failure instanceof Error &&
-          'code' in failure &&
-          [
-            'functions/already-exists',
-            'functions/failed-precondition',
-            'functions/invalid-argument',
-          ].includes(String(failure.code))
+        failure instanceof AppError
           ? failure.message
           : 'Unable to confirm the review. Check the request status and retry.',
       );

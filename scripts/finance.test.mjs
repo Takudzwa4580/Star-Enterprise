@@ -14,7 +14,7 @@ const run = (data, c = owner) => c.call('manageFinance', data);
 const finance = (action, fields) => run(command(action, fields));
 const product = (data) => owner.call('manageProduct', data);
 const fail = (promise, code = 'failed-precondition') =>
-  assert.rejects(promise, { code: 'functions/' + code });
+  assert.rejects(promise, { code: code });
 const invalid = (p) => fail(p, 'invalid-argument');
 const buy = (changes = {}) =>
   command('stock', {
@@ -107,7 +107,6 @@ test('workers, guests, suspended owners and foreign branches cannot issue financ
     command('open', { accountId: cash, usdMinor: 10 }),
     command('setRate', { zigPerUsd: '12' }),
     transfer(10),
-    command('resolve', { purchaseId: 'legacy', accountId: cash }),
   ]) {
     for (const c of [worker, guest]) await fail(run(data, c), 'permission-denied');
   }
@@ -266,74 +265,6 @@ test('rejection and failed approval have no inventory or financial effect', asyn
   assert.deepEqual(await official(), before);
 });
 
-async function legacy(id, paid = true, currency = 'USD') {
-  const collection = paid ? 'financialTransactions' : 'creditors';
-  const po = {
-    ...scope,
-    id,
-    productId: currency === 'USD' ? 'rice' : zig,
-    totalMinor: 150,
-    currency,
-    paymentStatus: paid ? 'paid' : 'unpaid',
-    purchaseDate: '2026-01-01',
-  };
-  await db.doc('stockPurchases/' + id).create(po);
-  const evidence = {
-    ...scope,
-    purchaseId: id,
-    type: paid ? 'INVENTORY_PURCHASE' : 'INVENTORY_PAYABLE',
-    amount: { currency, minor: 150 },
-    status: paid ? 'BLOCKED_UNCONFIGURED_ACCOUNT' : 'BLOCKED_UNIDENTIFIED_CREDITOR',
-  };
-  await db.doc(collection + '/' + id).create(evidence);
-  return evidence;
-}
-
-test('historical payment and credit resolution preserve original evidence, cost and inventory', async () => {
-  const original = await legacy('past');
-  await legacy('past-credit', false);
-  const before = await official();
-  const [a, b] = await balances();
-  const data = command('resolve', { purchaseId: 'past', accountId: cash });
-  await Promise.all([run(data), run(data)]);
-  await fail(finance('resolve', { purchaseId: 'past', accountId: online }));
-  assert.deepEqual(await owner.read('financialTransactions/past'), original);
-  assert.equal((await ledger('past')).filter((e) => e.status === 'POSTED').length, 1);
-  await finance('resolve', { purchaseId: 'past-credit', creditorId: 'mill-1', creditorName: 'Demo Mill' });
-  assert.equal(
-    (await rows('creditors', 'purchaseId', 'past-credit')).filter((e) => e.status === 'OPEN').length,
-    1,
-  );
-  assert.deepEqual(await balances(), [a - 150, b]);
-  const after = await official();
-  for (const i of [0, 1, 3, 7]) assert.deepEqual(after[i], before[i]);
-});
-
-test('legacy ZiG obligations require an explicit immutable rate version', async () => {
-  const purchaseId = 'prior-zig';
-  await legacy(purchaseId, false, 'ZiG');
-  const { version } = await finance('setRate', { zigPerUsd: '3' });
-  await finance('setRate', { zigPerUsd: '4' });
-  const terms = { purchaseId, creditorId: 'mill-1', creditorName: 'Demo Mill' };
-  const before = await official();
-  await invalid(finance('resolve', terms));
-  await fail(finance('resolve', { ...terms, rateVersion: 'current' }));
-  assert.deepEqual(await official(), before);
-  await finance('resolve', { ...terms, rateVersion: version });
-  const debt = (await rows('creditors', 'purchaseId', purchaseId)).find(e => e.status === 'OPEN');
-  assert.equal(debt.usdMinor, 50);
-  assert.equal(debt.rate.version, version);
-  assert.deepEqual(debt.outstanding, { currency: 'ZiG', minor: 150 });
-});
-
-test('conflicting historical evidence cannot post twice', async () => {
-  await legacy('conflict');
-  await db.doc('creditors/conflict').create({ ...scope, purchaseId: 'conflict', status: 'OPEN' });
-  const before = await official();
-  await fail(finance('resolve', { purchaseId: 'conflict', accountId: cash }));
-  assert.deepEqual(await official(), before);
-});
-
 test('transfers are linked, atomic, retry-safe and preserve the combined USD balance', async () => {
   const [a, b] = await balances();
   const data = transfer(1234);
@@ -358,7 +289,7 @@ test('distinct concurrent transfers cannot spend the same source funds twice', a
   const [a, b] = await balances();
   const results = await Promise.allSettled([run(transfer(a)), run(transfer(a))]);
   assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
-  assert.equal(results.find(r => r.status === 'rejected').reason.code, 'functions/failed-precondition');
+  assert.equal(results.find(r => r.status === 'rejected').reason.code, 'failed-precondition');
   assert.deepEqual(await balances(), [0, a + b]);
   await run(transfer(a, online, cash));
   assert.deepEqual(await balances(), [a, b]);
@@ -376,7 +307,7 @@ test('foreign rate and replay evidence fail closed', async () => {
   );
   try {
     await ref.update({ branchId: 'other' });
-    await fail(finance('setRate', { zigPerUsd: '1' }));
+    await fail(finance('setRate', { zigPerUsd: '1' }), 'permission-denied');
     await fail(product(buy({ productId: zig, currency: 'ZiG' })));
     await audit.update({ branchId: 'other' });
     await fail(run(key), 'permission-denied');
@@ -386,7 +317,7 @@ test('foreign rate and replay evidence fail closed', async () => {
   }
 });
 
-test('financial data is owner-only and no client can write it', async () => {
+test('financial data is owner-only and nobody can edit it directly', async () => {
   const [entry] = await rows('financialTransactions', 'status', 'POSTED');
   const [debt] = await rows('creditors', 'status', 'OPEN');
   for (const path of [
@@ -397,7 +328,8 @@ test('financial data is owner-only and no client can write it', async () => {
     'creditors/' + debt.id,
   ]) {
     assert.ok(await owner.read(path));
-    for (const c of [worker, guest]) await denied(c.read(path));
+    for (const c of [worker, guest])
+      if (c === guest || path !== 'exchangeRates/current') await denied(c.read(path)); // Tills need the rate.
     for (const c of [worker, owner]) await denied(c.write(path));
   }
 });

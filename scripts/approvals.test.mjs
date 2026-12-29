@@ -23,7 +23,7 @@ const stock = (changes = {}) => ({
 const submit = (data,c=worker) => c.call('submitProductRequest',data)
 const review = (requestId,fields={},c=owner) => c.call('reviewApproval',{requestId,action:'approve',...fields})
 const mark = (c,notificationId) => c.call('markNotificationRead',{notificationId})
-const fails = (promise,code='permission-denied') => assert.rejects(promise,{code:'functions/'+code})
+const fails = (promise,code='permission-denied') => assert.rejects(promise,{code:code})
 const messages = id => rows('notifications','requestId',id)
 const request = id => worker.read('approvalRequests/'+id)
 const official = async () => Promise.all([
@@ -155,7 +155,7 @@ for (const command of [product(),stock()]) {
   test(command.type+' notifies active owner and actual submitter with recipient-only read state',async () => {
     const {id} = await submit(command,peer)
     const [incoming] = await messages(id)
-    assert.equal(incoming.recipientUid,'owner')
+    assert.equal(incoming.recipientUid,'owners')
     assert.equal(incoming.requestType,command.type)
     assert.equal(incoming.type,'REQUEST_SUBMITTED')
     await denied(peer.read('notifications/'+incoming.id))
@@ -242,7 +242,7 @@ test('conflicting concurrent decisions produce one terminal state and one outcom
   const {id} = await submit(command)
   const results = await Promise.allSettled([review(id),review(id,{action:'reject',reason:'Duplicate'})])
   assert.equal(results.filter(r=>r.status==='fulfilled').length,1)
-  assert.equal(results.find(r=>r.status==='rejected').reason.code,'functions/failed-precondition')
+  assert.equal(results.find(r=>r.status==='rejected').reason.code,'failed-precondition')
   const r = await request(id)
   assert.equal(r.status,results.find(r=>r.status==='fulfilled').value.status)
   assert.equal((await rows('products','sku',command.payload.sku)).length,r.status==='APPROVED' ? 1 : 0)
@@ -280,18 +280,17 @@ test('unpaid stock approval posts exactly one open payable and no payment',async
   await denied(worker.read('creditors/'+creditors[0].id))
 })
 
-test('owner recipient follows active UID and scope when the seeded owner is suspended',async () => {
+test('every active owner shares the inbox and a suspended owner loses it',async () => {
   const primary = db.doc('users/owner')
   const alternate = db.doc('users/worker2')
   try {
     await primary.update({active:false})
-    await fails(submit(product()),'failed-precondition')
-    await alternate.update({role:'owner'})
     const {id} = await submit(product())
-    const incoming = await messages(id)
-    assert.equal(incoming.length,1)
-    assert.equal(incoming[0].recipientUid,'worker2')
-    assert.ok(await peer.read('notifications/'+incoming[0].id))
+    const [incoming] = await messages(id)
+    await denied(peer.read('notifications/'+incoming.id))
+    await alternate.update({role:'owner'})
+    assert.ok(await peer.read('notifications/'+incoming.id))
+    await denied(owner.read('notifications/'+incoming.id))
     await review(id,{},peer)
     assert.equal((await request(id)).reviewedByUid,'worker2')
   } finally {

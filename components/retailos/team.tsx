@@ -2,12 +2,12 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { UserPlus } from 'lucide-react';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
-import type { UserProfile } from '@/functions/src/contracts';
-import { auth, db, functions } from '@/lib/firebase';
+import type { UserProfile } from '@/lib/backend/contracts';
+import { AppError } from '@/lib/backend';
+import { auth, command, db } from '@/lib/firebase';
 import { Badge, Button, Card, FieldLabel, SearchBox } from './controls';
 
-const manageWorker = httpsCallable(functions, 'manageWorker');
+const manageWorker = command('manageWorker');
 
 type Editor = { kind: 'create' } | { kind: 'edit'; worker: UserProfile };
 
@@ -56,13 +56,10 @@ export default function Team() {
     try {
       await task();
     } catch (failure) {
-      const code = failure instanceof Error && 'code' in failure ? failure.code : '';
       setError(
-        code === 'functions/already-exists'
-          ? 'This email is already registered.'
-          : code === 'functions/invalid-argument'
-            ? 'Check the worker details and try again.'
-            : 'Unable to confirm this action. Check the team list and your connection.',
+        failure instanceof AppError
+          ? failure.message
+          : 'Unable to confirm this action. Check the team list and your connection.',
       );
     } finally {
       setBusy(false);

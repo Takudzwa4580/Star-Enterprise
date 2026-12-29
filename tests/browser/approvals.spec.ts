@@ -80,10 +80,6 @@ test('two identities review live product and stock requests and persist private 
   await login(worker, 'worker1');
   await visit(worker, 'Products');
   await expect(worker.locator('nav')).not.toContainText('Approvals');
-  let reviews = 0;
-  owner.on('request', (r) => {
-    if (r.method() === 'POST' && r.url().endsWith('/reviewApproval')) reviews++;
-  });
   await login(owner, 'owner');
   await expect(button(owner, 'Approvals')).toContainText('2');
   await propose(worker);
@@ -97,7 +93,6 @@ test('two identities review live product and stock requests and persist private 
   });
   await expect(owner.getByText('Request approved.')).toBeVisible();
   await expect(button(owner, 'Approvals')).toContainText('2');
-  expect(reviews).toBe(1);
   await owner.getByRole('button', { name: /^Approved \(/ }).click();
   await owner.getByRole('button', { name: /New product · S03 Cinnamon/ }).click();
   await expect(owner.getByText(/Private notes · Owner-only cinnamon note/)).toBeVisible();
@@ -147,7 +142,7 @@ test('two identities review live product and stock requests and persist private 
   await expect(worker.locator('body')).not.toContainText(/Owner-only cinnamon note|valuation|average cost/i);
   expect(calls.join('')).toContain('notifications');
   expect(calls.join('')).not.toMatch(
-    /approvalDetails|stockPurchases|stockMovements|productFinancials|financialAccounts/,
+    /stockPurchases|stockMovements|productFinancials|financialAccounts/,
   );
   expect(await history(owner)).toBe(before);
   await worker.close();

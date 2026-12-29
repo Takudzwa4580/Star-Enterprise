@@ -15,7 +15,7 @@ import {
   Menu,
   type LucideIcon,
 } from 'lucide-react';
-import type { UserProfile } from '@/functions/src/contracts';
+import type { UserProfile } from '@/lib/backend/contracts';
 import { Button, PageHeader, cn } from './controls';
 import Notifications from './notifications';
 import Approvals from './approvals';
@@ -26,8 +26,8 @@ import Creditors from './creditors';
 import Overview from './overview';
 import Pos from './pos';
 import Settings from './settings';
-import { collection, onSnapshot, query, where, orderBy } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { collection, limit, onSnapshot, query, where, orderBy } from 'firebase/firestore';
+import { command, db } from '@/lib/firebase';
 
 type ViewKey = 'overview' | 'pos' | 'products' | 'creditors' | 'accounts' | 'approvals' | 'team' | 'settings';
 type Icon = LucideIcon;
@@ -259,6 +259,7 @@ export default function Workspace({ profile, logout }: { profile: UserProfile; l
       where('branchId', '==', 'main'),
       ...(owner ? [] : [where('submittedByUid', '==', profile.uid)]),
       orderBy('createdAt', 'desc'),
+      limit(200),
     );
     return onSnapshot(
       feed,
@@ -271,6 +272,32 @@ export default function Workspace({ profile, logout }: { profile: UserProfile; l
       () => setRequests([{ error: true }]),
     );
   }, [owner, profile.uid]);
+
+  // Cashiers cannot touch the accounts, so the owner's app enters each new sale.
+  const [unposted, setUnposted] = useState(true);
+  const [postError, setPostError] = useState(false);
+  useEffect(() => {
+    if (!owner) return;
+    return onSnapshot(
+      query(
+        collection(db, 'sales'),
+        where('businessId', '==', 'star'),
+        where('branchId', '==', 'main'),
+        where('posted', '==', false),
+        orderBy('createdAt'),
+        limit(1),
+      ),
+      (snapshot) => {
+        setUnposted(!snapshot.empty);
+        if (snapshot.empty) return setPostError(false);
+        command('postSales')().then(
+          () => setPostError(false),
+          () => setPostError(true),
+        );
+      },
+      () => setPostError(true),
+    );
+  }, [owner]);
 
   const pending = (requests ?? []).filter((r) => r.status === 'PENDING').length;
   return (
@@ -309,7 +336,7 @@ export default function Workspace({ profile, logout }: { profile: UserProfile; l
           </div>
           <div className="flex items-center gap-2">
             <Notifications
-              uid={profile.uid}
+              inbox={owner ? 'owners' : profile.uid}
               navigate={(id) => {
                 setTarget({ id, key: Date.now() });
                 setActive(owner ? 'approvals' : 'products');
@@ -323,6 +350,11 @@ export default function Workspace({ profile, logout }: { profile: UserProfile; l
         </header>
         <main className="flex-1 p-4 lg:p-6">
           <PageHeader meta={viewMeta[active]} />
+          {postError && (
+            <p role="alert" className="mb-3 rounded-lg bg-[#fff6e5] p-3 text-xs text-[#8a5a00]">
+              New sales are safe but not in the accounts yet. Check your connection, then reload this page.
+            </p>
+          )}
           {/* Stay mounted so changing screens never loses a cart or held sale. */}
           <div hidden={active !== 'pos'}>
             <Pos uid={profile.uid} owner={owner} />
@@ -345,7 +377,7 @@ export default function Workspace({ profile, logout }: { profile: UserProfile; l
           ) : active === 'settings' ? (
             <Settings />
           ) : (
-            <Overview pending={pending} go={setActive} />
+            <Overview pending={pending} unposted={unposted} go={setActive} />
           )}
         </main>
       </div>

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { Timestamp } from 'firebase/firestore';
-import type { Money } from '@/functions/src/contracts';
+import type { Money } from '@/lib/backend/contracts';
 import { Badge, Button, Card, FieldLabel, SearchBox } from './controls';
 import { useCommand } from './commands';
 import Dialog from './dialog';

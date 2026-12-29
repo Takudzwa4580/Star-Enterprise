@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { collection, doc, limit, onSnapshot, orderBy, query, where, type Timestamp } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
 import { Minus, Pause, Plus, Printer, ReceiptText, RotateCcw, WalletCards, X } from 'lucide-react';
-import { db, functions } from '@/lib/firebase';
-import type { Product } from '@/functions/src/contracts';
+import { MAX_LINES } from '@/lib/backend';
+import { command, db } from '@/lib/firebase';
+import type { Product } from '@/lib/backend/contracts';
 import { Button, Card, FieldLabel, SearchBox, cn } from './controls';
 import { explain, useCommand } from './commands';
 import Dialog from './dialog';
@@ -26,7 +26,7 @@ type Receipt = {
   lines: { productId: string; name: string; unit: string; quantityMilli: number; price: { currency: string; minor: number }; subtotalMinor: number }[];
 };
 type Heading = { businessName?: string; address?: string; phone?: string; receiptFooter?: string };
-const getRate = httpsCallable<object, Rate>(functions, 'getCheckoutRate');
+const getRate = command<Rate>('getCheckoutRate');
 
 function ReceiptView({ id, close }: { id: string; close: () => void }) {
   const [sale, setSale] = useState<Receipt | null>();
@@ -189,7 +189,7 @@ export default function Pos({ uid, owner }: { uid: string; owner: boolean }) {
   const loadRate = useCallback(async () => {
     setRateError('');
     try {
-      setRate((await getRate({})).data);
+      setRate(await getRate());
     } catch (failure) {
       setRate(undefined);
       setRateError(explain(failure));
@@ -211,7 +211,7 @@ export default function Pos({ uid, owner }: { uid: string; owner: boolean }) {
     /* Completing the sale reports it */
   }
   const ready =
-    !!cart.length && !!total && !lines.some((l) => l.problem) && (online ? confirmed : cash >= total);
+    !!cart.length && cart.length <= MAX_LINES && !!total && !lines.some((l) => l.problem) && (online ? confirmed : cash >= total);
 
   function resetPayment() {
     setTendered('');
@@ -460,7 +460,7 @@ export default function Pos({ uid, owner }: { uid: string; owner: boolean }) {
                 )}
               </>
             )}
-            <Failure>{error}</Failure>
+            <Failure>{cart.length > MAX_LINES ? `One sale holds up to ${MAX_LINES} different products. Complete this sale, then start another.` : error}</Failure>
             <Button className="w-full py-3" disabled={!ready} onClick={complete}>
               {busy ? 'Completing…' : 'Complete sale'}
             </Button>

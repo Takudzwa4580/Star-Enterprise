@@ -2,7 +2,7 @@
 import { collection, doc, getDocs, increment, limit, orderBy, query, where, type DocumentReference } from 'firebase/firestore';
 import { authorize, businessDay, digest, int, read, scope, scoped, time, transact, type Context } from './core';
 import { balance, post } from './finance';
-import { roundedRatio } from './money';
+import { exchange, roundedRatio } from './money';
 import { carryingUsd } from './products';
 
 type Line = { productId: string; name: string; unit: string; quantityMilli: number; subtotalMinor: number; price: { currency: 'USD' | 'ZiG'; minor: number } };
@@ -18,15 +18,19 @@ async function postSale(ctx: Context, sale: DocumentReference) {
     const lines = s.lines as Line[];
     const pools = await Promise.all(lines.map((l) => read(tx, doc(ctx.db, 'productFinancials', l.productId))));
     let cogsUsdMinor = 0;
-    let needsReview = false;
+    // Add the receipt up again. The rules cannot see a line whose stock was never taken.
+    const sum = (code: string) => lines.reduce((n, l) => n + (l.price.currency === code ? l.subtotalMinor : 0), 0);
+    const zig = sum('ZiG');
+    let needsReview = s.usdMinor !== sum('USD') + (zig ? exchange(zig, s.rate.zigPerUsd, 'USD') : 0);
     const work = lines.map((line, i) => {
       const f = pools[i];
       const available = f ? int(f.quantityMilli) : 0;
       // Only a tampered receipt can exceed the pool. Record it and flag it rather than hide it.
-      if (!f || line.quantityMilli > available) needsReview = true;
+      const known = !!f && (f.valuationUsdMinor !== undefined || f.currency === 'USD');
+      if (!known || line.quantityMilli > available) needsReview = true;
       const taken = Math.min(line.quantityMilli, available);
       const native = f ? int(f.valuationMinor) : 0;
-      const usd = f ? carryingUsd(f) : 0;
+      const usd = known ? carryingUsd(f!) : 0;
       const share = (value: number) =>
         available ? int(Number(roundedRatio(BigInt(value) * BigInt(taken), BigInt(available)))) : 0;
       const cost = { currency: line.price.currency, minor: share(native) };
@@ -156,10 +160,18 @@ async function drain(ctx: Context) {
   }
 }
 
+type Result = { posted: number; waiting: number };
 // One run at a time per app, in order, so costs follow the order of the sales.
-const queues = new WeakMap<object, Promise<unknown>>();
-export function postSales(ctx: Context): Promise<{ posted: number; waiting: number }> {
-  const next = (queues.get(ctx.db) ?? Promise.resolve()).catch(() => undefined).then(() => drain(ctx));
-  queues.set(ctx.db, next);
-  return next;
+// A caller during a run shares the next one, which sees everything written before the call.
+const queues = new WeakMap<object, { running: Promise<unknown>; next?: Promise<Result> }>();
+export function postSales(ctx: Context): Promise<Result> {
+  const queue = queues.get(ctx.db) ?? { running: Promise.resolve() };
+  queues.set(ctx.db, queue);
+  queue.next ??= queue.running.then(() => {
+    const run = drain(ctx);
+    queue.next = undefined;
+    queue.running = run.catch(() => undefined);
+    return run;
+  });
+  return queue.next;
 }

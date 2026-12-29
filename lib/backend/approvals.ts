@@ -1,4 +1,4 @@
-import { doc, collection, type Transaction } from 'firebase/firestore';
+import { collection, doc, type Transaction } from 'firebase/firestore';
 import { convert } from './finance';
 import { authorize, digest, documentId, err, fields, object, optional, read, scope, scoped, signedIn, str, time, transact, type Context, type Data } from './core';
 import { totalMinor } from './money';
