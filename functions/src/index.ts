@@ -166,3 +166,4 @@ export const manageWorker = onCall(async request => {
   if (command.action === 'status') await syncStatus(uid);
   return { uid };
 });
+export { manageFinance } from './finance';

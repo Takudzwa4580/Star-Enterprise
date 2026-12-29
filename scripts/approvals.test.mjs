@@ -17,7 +17,7 @@ const product = (changes = {}) => ({
 const stock = (changes = {}) => ({
   requestId:randomUUID(), type:'ADD_STOCK', payload:{
     productId:'rice', currency:'USD', quantityMilli:1000, buyingMinor:301,
-    paymentStatus:'paid', purchaseDate:'2026-12-29', ...changes,
+    paymentStatus:'paid',accountId:'USD_CASH', purchaseDate:'2026-12-29', ...changes,
   },
 })
 const submit = (data,c=worker) => c.call('submitProductRequest',data)
@@ -265,14 +265,16 @@ test('foreign branch requests, notifications and products are inaccessible',asyn
   await fails(submit(stock({productId:'foreign'})),'failed-precondition')
 })
 
-test('unpaid stock approval posts exactly one blocked payable and no payment',async () => {
-  const {id} = await submit(stock({paymentStatus:'unpaid'}))
+test('unpaid stock approval posts exactly one open payable and no payment',async () => {
+  const credit=stock({paymentStatus:'unpaid',creditorId:'demo-mill',creditorName:'Demo Mill'})
+  delete credit.payload.accountId
+  const {id} = await submit(credit)
   await review(id)
   await review(id)
   const [purchase] = await rows('stockPurchases','approvalRequestId',id)
   const creditors = await rows('creditors','purchaseId',purchase.id)
   assert.equal(creditors.length,1)
-  assert.equal(creditors[0].status,'BLOCKED_UNIDENTIFIED_CREDITOR')
+  assert.equal(creditors[0].status,'OPEN')
   assert.deepEqual(creditors[0].amount,{currency:'USD',minor:301})
   assert.deepEqual(await rows('financialTransactions','purchaseId',purchase.id),[])
   await denied(worker.read('creditors/'+creditors[0].id))

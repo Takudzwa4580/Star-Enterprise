@@ -19,7 +19,7 @@ const create = overrides => ({
 })
 const stock = productId => ({
   action:'stock', productId, quantityMilli:1000, currency:'USD', buyingMinor:201,
-  paymentStatus:'paid', purchaseDate:'2026-12-29',
+  paymentStatus:'paid',accountId:'USD_CASH', purchaseDate:'2026-12-29',
 })
 const history = (name, id) => rows(name,'productId',id)
 const rejects = (data, code) => assert.rejects(owner.run(data), {code:'functions/'+code})
@@ -81,7 +81,9 @@ test('paid then credit stock preserves costs, rounds weighted averages and posts
   const financial = () => owner.read('productFinancials/'+productId)
   assert.equal((await financial()).averageCostMicros,'1336667')
   assert.equal((await financial()).valuationMinor,401)
-  const credit = await owner.run({...stock(productId),paymentStatus:'unpaid',buyingMinor:199})
+  const creditInput=stock(productId)
+  delete creditInput.accountId
+  const credit = await owner.run({...creditInput,paymentStatus:'unpaid',creditorId:'demo-mill',creditorName:'Demo Mill',buyingMinor:199})
   const f = await financial()
   assert.equal(f.averageCostMicros,'1500000')
   assert.equal(f.valuationMinor,600)
@@ -90,9 +92,9 @@ test('paid then credit stock preserves costs, rounds weighted averages and posts
   assert.equal((await worker.read('products/'+productId)).quantityMilli,4000)
   assert.equal((await history('stockPurchases',productId)).length,3)
   assert.equal((await history('stockMovements',productId)).length,3)
-  for (const [result,status,minor,name,other,type,blocked,before] of [
-    [paid,'paid',201,'financialTransactions','creditors','INVENTORY_PURCHASE','BLOCKED_UNCONFIGURED_ACCOUNT',2000],
-    [credit,'unpaid',199,'creditors','financialTransactions','INVENTORY_PAYABLE','BLOCKED_UNIDENTIFIED_CREDITOR',3000],
+  for (const [result,status,minor,name,other,type,expectedStatus,before] of [
+    [paid,'paid',201,'financialTransactions','creditors','INVENTORY_PURCHASE','POSTED',2000],
+    [credit,'unpaid',199,'creditors','financialTransactions','INVENTORY_PAYABLE','OPEN',3000],
   ]) {
     const id = result.purchaseId
     const po = await owner.read('stockPurchases/'+id)
@@ -107,7 +109,7 @@ test('paid then credit stock preserves costs, rounds weighted averages and posts
     const entries = await rows(name,'purchaseId',id)
     assert.equal(entries.length,1)
     assert.equal(entries[0].type,type)
-    assert.equal(entries[0].status,blocked)
+    assert.equal(entries[0].status,expectedStatus)
     assert.deepEqual(entries[0].amount,{currency:'USD',minor})
     await denied(worker.read(name+'/'+entries[0].id))
     for (const collection of [other,'expenses']) assert.deepEqual(await rows(collection,'purchaseId',id),[])

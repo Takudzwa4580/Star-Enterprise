@@ -52,6 +52,9 @@ test('live owner inventory and isolated mobile worker proposals', async ({ page,
   await click(page, edited);
   await click(page, 'Add Stock');
   await expect(page.getByRole('dialog')).toContainText(sku);
+  const accounts = page.getByRole('dialog').getByLabel('Payment account');
+  await expect(accounts.locator('option')).toHaveText(['USD Cash', 'USD Online']);
+  await accounts.selectOption('USD_ONLINE');
   await fill(page, 'Buying price', '3.31');
   await fill(page, 'Quantity', '0');
   await click(page, 'Save');
@@ -60,7 +63,7 @@ test('live owner inventory and isolated mobile worker proposals', async ({ page,
   await click(page, 'Save');
   await expect(page.locator('tbody')).toContainText('3 each');
   await click(page, edited);
-  for (const value of ['Buying price · USD 3.31', 'Settlement blocked', '2 → 3', 'USD 2.510000', 'USD 7.53'])
+  for (const value of ['Buying price · USD 3.31', 'Paid · USD Online', '2 → 3', 'USD 2.510000', 'USD 7.53'])
     await expect(page.getByRole('dialog')).toContainText(value);
   await fits(page);
   await page.setViewportSize({ width: 375, height: 812 });
@@ -139,4 +142,24 @@ test('catalogue pagination and stock filters reset to the first page', async ({ 
   await page.getByLabel('Stock status').selectOption('In stock');
   await expect(page.locator('tbody tr')).toHaveCount(10);
   await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
+});
+
+test('credit purchases require an identified creditor and no payment account', async ({ page }) => {
+  await login(page, 'owner');
+  await search(page).fill('Rice');
+  await click(page, 'Rice');
+  await click(page, 'Add Stock');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Settlement').selectOption('credit');
+  await expect(dialog.getByLabel('Payment account')).toHaveCount(0);
+  await fill(page, 'Buying price', '2');
+  await fill(page, 'Quantity', '1');
+  await click(page, 'Save');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await fill(page, 'Creditor ID', 'demo-mill');
+  await fill(page, 'Creditor name', 'Demo Mill');
+  await click(page, 'Save');
+  await expect(dialog).toHaveCount(0);
+  await click(page, 'Rice');
+  await expect(dialog).toContainText('Credit purchase');
 });

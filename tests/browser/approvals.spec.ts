@@ -58,7 +58,7 @@ async function history(p: Page) {
   await visit(p, 'Products & Inventory');
   await button(p, name).click();
   await expect(dialog(p)).toContainText('Inventory valuation · USD 16.00');
-  await expect(dialog(p)).toContainText('Settlement blocked');
+  await expect(dialog(p)).toContainText('Paid · USD Cash');
   await expect(dialog(p)).toContainText('2 → 4');
   const snapshot = await dialog(p).innerText();
   await button(p, 'Close').click();

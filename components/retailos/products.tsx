@@ -13,6 +13,8 @@ type Entry = {
   purchaseDate?: string;
   type: string;
   paymentStatus: string;
+  settlementStatus?: string;
+  accountId?: string;
   buyingMinor?: number;
   unitCost?: Money;
   totalCost?: Money;
@@ -88,6 +90,10 @@ function OwnerHistory({ item }: { item: Item }) {
             </p>
             {r.paymentStatus.toLowerCase() === 'opening' ? (
               'Opening inventory'
+            ) : r.settlementStatus === 'POSTED' ? (
+              <Badge tone="green">Paid · {r.accountId === 'USD_CASH' ? 'USD Cash' : 'USD Online'}</Badge>
+            ) : r.settlementStatus === 'CREDIT' ? (
+              <Badge tone="orange">Credit purchase</Badge>
             ) : (
               <Badge tone="orange">
                 Settlement blocked ·{' '}
@@ -127,6 +133,7 @@ function Editor({
   const dialog = useRef<HTMLDialogElement>(null);
   const attempt = useRef<{ body: string; id: string } | null>(null);
   const lock = useRef(false);
+  const [credit, setCredit] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -162,7 +169,14 @@ function Editor({
             quantityMilli: amount('Quantity', 3),
             buyingMinor: amount('Buying price'),
             purchaseDate: text('Purchase date'),
-            paymentStatus: text('Settlement intent'),
+            paymentStatus: credit ? 'unpaid' : 'paid',
+            ...(credit
+              ? {
+                  creditorId: text('Creditor ID'),
+                  creditorName: text('Creditor name'),
+                  dueDate: text('Due date') || null,
+                }
+              : { accountId: text('Payment account') }),
           }
         : create
           ? {
@@ -179,8 +193,10 @@ function Editor({
           : archive
             ? {}
             : { ...base, sellingPrice: { currency: money, minor: amount('Selling price') } };
+      if (stock && credit && (!text('Creditor ID') || !text('Creditor name')))
+        throw new Error('Enter the creditor ID and name.');
       if (stock && !text('Purchase date')) throw new Error('Enter a purchase date.');
-      if (stock && !payload.quantityMilli) throw new Error('Quantity must be greater than zero.');
+      if (stock && !amount('Quantity', 3)) throw new Error('Quantity must be greater than zero.');
       const command = !owner
         ? { type: stock ? 'ADD_STOCK' : 'NEW_PRODUCT', payload }
         : stock
@@ -200,7 +216,7 @@ function Editor({
         !owner
           ? 'Request submitted for approval.'
           : stock
-            ? 'Stock added. Settlement blocked.'
+            ? 'Stock added.'
             : archive
               ? 'Product archived.'
               : 'Product saved.',
@@ -312,7 +328,7 @@ function Editor({
                   <>
                     {input('SKU')}
                     {input('Barcode')}
-                    {select('Currency', ['USD', 'ZWL', 'ZiG'])}
+                    {select('Currency', ['USD', 'ZiG'])}
                     {select('Unit', ['each', 'kg', 'g', 'litre', 'ml', 'pack', 'case'])}
                     {input('Minimum stock', '0')}
                   </>
@@ -327,15 +343,31 @@ function Editor({
                   <>
                     {input('Purchase date', new Date().toLocaleDateString('sv-SE'), 'date')}
                     <label>
-                      <FieldLabel>Settlement intent</FieldLabel>
-                      <select className="field" name="Settlement intent">
-                        <option value="paid">Account payment requested</option>
-                        <option value="unpaid">Credit requested</option>
+                      <FieldLabel>Settlement</FieldLabel>
+                      <select
+                        className="field"
+                        value={credit ? 'credit' : 'paid'}
+                        onChange={(e) => setCredit(e.target.value === 'credit')}
+                      >
+                        <option value="paid">Paid purchase</option>
+                        <option value="credit">Credit purchase</option>
                       </select>
                     </label>
-                    <p className="sm:col-span-2">
-                      Settlement is blocked until an account or creditor is configured.
-                    </p>
+                    {credit ? (
+                      <>
+                        {input('Creditor ID')}
+                        {input('Creditor name')}
+                        {input('Due date', '', 'date')}
+                      </>
+                    ) : (
+                      <label>
+                        <FieldLabel>Payment account</FieldLabel>
+                        <select className="field" name="Payment account">
+                          <option value="USD_CASH">USD Cash</option>
+                          <option value="USD_ONLINE">USD Online</option>
+                        </select>
+                      </label>
+                    )}
                   </>
                 )}
               </>

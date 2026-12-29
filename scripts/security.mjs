@@ -32,7 +32,7 @@ try {
  assert.equal((await w.read('users/worker1')).role,'worker')
  assert.equal((await w.check()).data.uid,'worker1')
  assert.equal((await w.read('products/rice')).sku,'R1')
- for(const key of ['financialAccounts/private','productFinancials/rice','saleFinancials/private','creditors/private','users/owner','stockPurchases/private','expenses/private','auditLogs/private']){
+ for(const key of ['financialAccounts/USD_CASH','productFinancials/rice','saleFinancials/private','creditors/private','users/owner','stockPurchases/private','expenses/private','auditLogs/private']){
    assert.ok(await owner.read(key))
    await denied(w.read(key))
  }

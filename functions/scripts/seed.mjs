@@ -34,7 +34,7 @@ write('products/rice',{id:'rice',unit:'each',minimumStockMilli:0,name:'Rice',sku
 write('productFinancials/rice',{productId:'rice',currency:'USD',quantityMilli:5000,averageCostMicros:'2000000',valuationMinor:1000,value:{currency:'USD',minor:1000}})
 write('stockMovements/opening-rice',{movementId:'opening-rice',productId:'rice',type:'OPENING',quantityBeforeMilli:0,quantityDeltaMilli:5000,quantityAfterMilli:5000,actorUid:'owner'})
 write('stockPurchases/opening-rice',{purchaseId:'opening-rice',productId:'rice',quantityMilli:5000,unitCost:{currency:'USD',minor:200},totalCost:{currency:'USD',minor:1000},purchaseDate:'2026-12-29',paymentStatus:'OPENING',submittedByUid:'owner'})
-for(const key of ['financialAccounts','saleFinancials','creditors','expenses','auditLogs','stockPurchases']){
+for(const key of ['saleFinancials','creditors','expenses','auditLogs','stockPurchases']){
   write(key+'/private',{fixture:true})
 }
 for(const actorUid of ['worker1','worker2']){
@@ -44,7 +44,7 @@ for(const actorUid of ['worker1','worker2']){
 }
 function pending(id,type,submittedByUid,payload,buyingMinor) {
   write('approvalRequests/'+id,{id,type,status:'PENDING',submittedByUid,payload,submittedAt:FieldValue.serverTimestamp()})
-  write('approvalDetails/'+id,{buyingMinor})
+  write('approvalDetails/'+id,{buyingMinor,...(type==='ADD_STOCK'?{accountId:'USD_CASH'}:{})})
 }
 pending('pending-product','NEW_PRODUCT','worker1',{
   name:'Tea',sku:'TEA-1',category:'Grocery',unit:'each',currency:'USD',sellingMinor:250,quantityMilli:0,

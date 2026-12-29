@@ -29,7 +29,12 @@ type Proposal = {
     notes?: string;
   };
 };
-type Private = { buyingMinor: number; notes?: string };
+type Private = {
+  accountId?: string;
+  creditor?: { creditorId: string; creditorName: string; dueDate?: string };
+  buyingMinor: number;
+  notes?: string;
+};
 const review = httpsCallable(functions, 'reviewApproval');
 
 function Detail({
@@ -107,14 +112,26 @@ function Detail({
         <>
           <p>
             Purchase date · {p.purchaseDate} ·{' '}
-            {p.paymentStatus === 'paid' ? 'Account payment requested' : 'Credit requested'}
+            {details.accountId === 'USD_CASH'
+              ? 'USD Cash'
+              : details.accountId === 'USD_ONLINE'
+                ? 'USD Online'
+                : details.creditor
+                  ? 'Credit purchase'
+                  : 'Unresolved settlement'}
           </p>
+          {details.creditor && (
+            <p>
+              {details.creditor.creditorName} · {details.creditor.creditorId}{' '}
+              {details.creditor.dueDate && '· Due ' + details.creditor.dueDate}
+            </p>
+          )}
+          {!details.accountId && !details.creditor && r.status === 'PENDING' && (
+            <p>Missing settlement details. Reject and request a new submission.</p>
+          )}
           {p.notes && <p>{p.notes}</p>}
-          {r.status !== 'REJECTED' && (
-            <Badge tone="orange">
-              Settlement blocked ·{' '}
-              {p.paymentStatus === 'paid' ? 'Account not configured' : 'Creditor unidentified'}
-            </Badge>
+          {r.status === 'APPROVED' && (details.accountId || details.creditor) && (
+            <Badge tone="green">{details.accountId ? 'Payment posted' : 'Obligation recorded'}</Badge>
           )}
         </>
       ) : (
@@ -160,7 +177,11 @@ function Detail({
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button variant={reject ? 'danger' : 'primary'} onClick={decide}>
+            <Button
+              disabled={!reject && stock && !details.accountId && !details.creditor}
+              variant={reject ? 'danger' : 'primary'}
+              onClick={decide}
+            >
               {busy ? 'Saving…' : reject ? 'Confirm rejection' : 'Approve'}
             </Button>
             <Button

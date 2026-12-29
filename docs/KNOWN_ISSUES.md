@@ -50,6 +50,14 @@ See [S03D and S03E verification](milestones/S03DE.md). Resolution applies to the
 | SE21 | Resolved | Owner provisions, edits, suspends and reactivates workers |
 | SE23 | Resolved | Recipient isolation, personal notification panel, persistent read state and request links |
 | SE02, SE04, SE25 | Partial | Tested worker separation, shared inventory and trusted product validation. Broader cache, checkout and other module checks remain open |
-| SE17 | Partial | Purchase cost, date and movement evidence verified for stock additions. Complete purchase notes and settlement remain open |
+| SE17 | Partial | Purchase cost, date and movement evidence verified for stock additions. Complete purchase notes remain open. See S04A for settlement |
 
-All other baseline rows remain open. S04 must retain the blocked account settlement and unidentified creditor mapping issues. Outstanding dependency vulnerabilities remain deployment gates pending remediation and verification. Historical [audit evidence](milestones/M00.1R.md) does not establish current dependency counts.
+All other baseline rows remain open. S04A supersedes the S03 settlement limitation. Outstanding dependency vulnerabilities remain deployment gates pending remediation and verification. Historical [audit evidence](milestones/M00.1R.md) does not establish current dependency counts.
+
+
+## S04A disposition
+
+- Resolved for new direct and approved purchases. Paid stock uses USD Cash or USD Online and credit stock creates an identified obligation without payment. Historical S03 blocks have an owner-only resolution command. No historical data is changed automatically.
+- SE08 and SE09 are covered for purchases only. POS tender handling and FX remain unverified until checkout exists. SE15 and SE26 remain open for repayments and expenses.
+- Historical pending proposals without settlement instructions require rejection and resubmission. Legacy ZiG resolution requires a verifiable configured rate version. Conflicting legacy evidence blocks processing for investigation.
+- Full creditor management, repayments, Settings rate controls and the transfer frontend remain deferred. Outstanding dependency vulnerabilities remain deployment gates.
