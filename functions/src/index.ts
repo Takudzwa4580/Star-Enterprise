@@ -1,12 +1,11 @@
 import { randomBytes, createHash } from 'node:crypto';
-import { initializeApp } from 'firebase-admin/app';
+import { db } from './firebase';
 import { getAuth } from 'firebase-admin/auth';
-import { FieldValue, getFirestore, type Transaction } from 'firebase-admin/firestore';
+import { FieldValue, type Transaction } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import type { Scope, UserProfile } from './contracts';
+export { manageProduct } from './products';
 
-initializeApp();
-const db = getFirestore();
 const auth = getAuth();
 const users = db.collection('users');
 const scope: Scope = { businessId: 'star', branchId: 'main' };

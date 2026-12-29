@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import {initializeApp} from 'firebase-admin/app'
 import {getAuth} from 'firebase-admin/auth'
 import {getFirestore, FieldValue} from 'firebase-admin/firestore'
@@ -25,8 +26,14 @@ for(const uid of ['owner','worker1','worker2']){
 }
 write('businesses/star',{name:'Star Enterprise demo'})
 write('branches/main',{name:'Main Branch'})
-write('products/rice',{name:'Rice',sku:'R1',barcode:'001',category:'Grocery',sellingPrice:{currency:'USD',minor:350},quantityMilli:5000,active:true})
-write('productFinancials/rice',{averageCostMicros:'2000000',value:{currency:'USD',minor:1000}})
+for (const pair of [['sku','r1'],['barcode','001']]) {
+  const key = createHash('sha256').update(JSON.stringify(pair)).digest('hex')
+  write('productKeys/'+key,{productId:'rice'})
+}
+write('products/rice',{id:'rice',unit:'each',minimumStockMilli:0,name:'Rice',sku:'R1',barcode:'001',category:'Grocery',sellingPrice:{currency:'USD',minor:350},quantityMilli:5000,active:true})
+write('productFinancials/rice',{productId:'rice',currency:'USD',quantityMilli:5000,averageCostMicros:'2000000',valuationMinor:1000,value:{currency:'USD',minor:1000}})
+write('stockMovements/opening-rice',{movementId:'opening-rice',productId:'rice',type:'OPENING',quantityBeforeMilli:0,quantityDeltaMilli:5000,quantityAfterMilli:5000,actorUid:'owner'})
+write('stockPurchases/opening-rice',{purchaseId:'opening-rice',productId:'rice',quantityMilli:5000,unitCost:{currency:'USD',minor:200},totalCost:{currency:'USD',minor:1000},purchaseDate:'2026-12-29',paymentStatus:'OPENING',submittedByUid:'owner'})
 for(const key of ['financialAccounts','saleFinancials','creditors','expenses','auditLogs','stockPurchases']){
   write(key+'/private',{fixture:true})
 }
