@@ -34,3 +34,5 @@ All rows remain open. Locations are baseline lines of components/retailos/retail
 | SE29 | High | Approval 99,133 | Enter approval note on new stock | Note ignored, seed lookup | Preserve actor and note | M03 | Review new SKU |
 | SE30 | Medium | Navigation 59,97,112–114 | Try Scan, Exit, Help, logout, barcode overlay and modal Escape | Inert or incomplete | Functional accessible actions | M08 | Keyboard and browser tests |
 | SE31 | High | POS 97 | Inspect inclusive tax breakdown | Fixed 15% of total | Approved tax treatment | M04 | Approved tax fixtures |
+
+M00.1R leaves all 31 issues open. The [verification results](milestones/M00.1R.md) are tracked separately. Unit smoke checks cannot establish financial accuracy or access control.

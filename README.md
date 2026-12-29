@@ -28,3 +28,6 @@ git -C ../Star-foundation-review show --stat v0.1.0-bolt-baseline
 ```
 
 The clone's origin points to a local bundle. No hosted origin is configured. The bundle excludes local captures and logs. It contains the project-scoped agent files. Verify trust and named discovery in an authorized session before relying on the profiles. See [design](docs/DESIGN_SYSTEM.md), [business rules](docs/BUSINESS_RULES.md), [security](docs/SECURITY_MODEL.md), [decisions](docs/DECISION_LOG.md) and [roadmap](docs/DEVELOPMENT_ROADMAP.md).
+
+## Foundation remediation
+The approved working directory is `/Users/takudzwamumvanga/Desktop/new projects/StarEnterprise`. Preserve the Downloads recovery directory. See [M00.1R](docs/milestones/M00.1R.md) for results and remaining issues. Use `node_modules/.bin/firebase --version` for the pinned CLI. On this Mac, run `export PATH="/opt/homebrew/opt/openjdk@25/bin:$PATH"` in the current shell before using Java.

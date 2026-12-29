@@ -1,9 +1,9 @@
 # Engineering team
 The lead assigns disjoint files, resolves conflicts, integrates and verifies. Limit three specialists plus lead. Use architecture, implementation and independent review waves. Do not overlap writes. The reviewer defaults to read-only.
 
-Each [profile](agent-profiles/) is an inactive template for the same filename under .codex/agents/. This sandbox denies creation there. [Codex documentation](https://learn.chatgpt.com/docs/agent-configuration/subagents) specifies standalone TOML with name, description and developer_instructions. No model override. Inherit primary model, high effort for architect, backend, firebase, security, qa, finance and reviewer, medium for frontend and devops. No extra privileges. Local parsing does not prove runtime loading. Generic delegations read the profiles as assignments. They do not establish named agent discovery.
+The runtime profiles live in `.codex/agents/`. The [templates](agent-profiles/) retain copies of all nine files. [Codex documentation](https://learn.chatgpt.com/docs/agent-configuration/subagents) specifies standalone TOML with name, description and developer_instructions. No model override. Inherit primary model, high effort for architect, backend, firebase, security, qa, finance and reviewer, medium for frontend and devops. No extra privileges. Local parsing does not prove runtime loading. Generic delegations read the profiles as assignments. They do not establish named agent discovery.
 
-## Generic assignment log
+## Historical generic assignment log
 Each completed with inherited model (global default gpt-6.3-astra, actual runtime identity not reported). Paths are docs/agent-profiles/NAME.toml. No TOML parse errors. Each returned evidence. No named load was tested.
 
 | Task under /root | Effort | Examination and result |
@@ -18,5 +18,13 @@ Each completed with inherited model (global default gpt-6.3-astra, actual runtim
 | devops | medium | Reviewed dependency restore, font and audit failures |
 | reviewer | high | Flagged bundle recovery, build lint bypass and missing tests at initial review |
 
-## Recovery branch
-The independent Git copy also contains .codex/agents/{name}.toml for all nine names, byte-for-byte verified against these templates. Use the branch files as the source for future changes and keep templates synchronized until in-place configuration is available. The root workspace still blocks .codex. CLI debug prompt inspection returned a permissions error. The nine completed generic assignments prove delegation only. Reloaded discovery and named invocation remain unverified.
+## M00.1R named invocation
+The initial recovery session used generic assignments because it lacked a named selector. The canonical workspace exposes all nine tracked `.codex/agents/*.toml` profiles. They match the templates byte for byte. The runtime lists the corresponding descriptions and effort settings. Named runs used explicit `agent_type` with unrelated task names, inherited context and no overrides. Agents reported their distinct responsibilities before consulting project files. This supports automatic role instruction loading. The runtime offers no independent trace of every instruction or actual inference effort.
+
+| Wave | Named roles | Read-only assignments |
+|---|---|---|
+| 1 | architect, frontend, backend | Canonical references, visual coverage, manifest scope |
+| 2 | firebase, finance, security | Installed Java requirement, deferred financial issues, lock sources |
+| 3 | qa, devops, reviewer | Browser evidence, repository and dependencies, scope and acceptance |
+
+See [M00.1R](milestones/M00.1R.md) for independent findings.
