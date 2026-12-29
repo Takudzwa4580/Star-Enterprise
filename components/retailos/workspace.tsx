@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ShoppingBasket,
   UserCog,
@@ -17,7 +17,10 @@ import {
 } from 'lucide-react';
 import type { UserProfile } from '@/functions/src/contracts';
 import { Button, Card, PageHeader, cn } from './controls';
+import Products from './products';
 import Team from './team';
+import { collection, onSnapshot, query, where, orderBy } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 
 type ViewKey = 'overview' | 'pos' | 'products' | 'creditors' | 'accounts' | 'approvals' | 'team' | 'settings';
 type Icon = LucideIcon;
@@ -240,6 +243,26 @@ export default function Workspace({ profile, logout }: { profile: UserProfile; l
   const [active, setActive] = useState<ViewKey>(owner ? 'overview' : 'pos');
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
+  const [requests, setRequests] = useState<Record<string, unknown>[]>();
+  useEffect(() => {
+    const feed = query(
+      collection(db, 'approvalRequests'),
+      where('businessId', '==', 'star'),
+      where('branchId', '==', 'main'),
+      ...(owner ? [] : [where('submittedByUid', '==', profile.uid)]),
+      orderBy('createdAt', 'desc'),
+    );
+    return onSnapshot(
+      feed,
+      { includeMetadataChanges: true },
+      (snapshot) => {
+        setRequests(
+          snapshot.metadata.fromCache ? undefined : snapshot.docs.map((d) => ({ ...d.data(), id: d.id })),
+        );
+      },
+      () => setRequests([{ error: true }]),
+    );
+  }, [owner, profile.uid]);
 
   return (
     <div
@@ -254,7 +277,7 @@ export default function Workspace({ profile, logout }: { profile: UserProfile; l
         active={active}
         collapsed={collapsed && !mobile}
         mobileOpen={mobile}
-        pendingCount={0}
+        pendingCount={(requests ?? []).filter((r) => r.status === 'PENDING').length}
         onToggle={() => setCollapsed(!collapsed)}
         onNavigate={(view) => {
           setActive(view);
@@ -281,7 +304,9 @@ export default function Workspace({ profile, logout }: { profile: UserProfile; l
         </header>
         <main className="flex-1 p-4 lg:p-6">
           <PageHeader meta={viewMeta[active]} />
-          {owner && active === 'team' ? (
+          {active === 'products' ? (
+            <Products owner={owner} requests={owner ? undefined : requests} />
+          ) : owner && active === 'team' ? (
             <Team />
           ) : (
             <Card className="p-6 text-xs text-[#56625a]">This section is currently unavailable.</Card>
