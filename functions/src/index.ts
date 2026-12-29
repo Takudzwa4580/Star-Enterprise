@@ -167,3 +167,4 @@ export const manageWorker = onCall(async request => {
   return { uid };
 });
 export { manageFinance } from './finance';
+export { completeSale, getCheckoutRate } from './sales';

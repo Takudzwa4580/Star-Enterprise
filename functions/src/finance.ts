@@ -15,7 +15,7 @@ type Classification =
   | 'CREDITOR_REPAYMENT'
   | 'INTERNAL_TRANSFER';
 const time = () => FieldValue.serverTimestamp();
-function account(value: unknown): Account {
+export function account(value: unknown): Account {
   if (value !== 'USD_CASH' && value !== 'USD_ONLINE')
     err('invalid-argument', 'Select USD Cash or USD Online');
   return value;
@@ -66,15 +66,29 @@ export async function convert(tx: Transaction, amount: Money, version?: string) 
     return { usdMinor: amount.minor, rate: null };
   }
   if (amount.currency !== 'ZiG') err('invalid-argument', 'Unsupported currency');
+  const rate = await readRate(tx, version);
+  return { usdMinor: int(exchange(amount.minor, rate, 'USD'), 1), rate };
+}
+
+export async function readRate(tx: Transaction, version?: string) {
   const rate = (await tx.get(version ? db.collection('exchangeRates').doc(version) : rateRef)).data();
-  if (!rate || !scoped(rate) || !rate.version || (version && rate.version !== version))
+  if (
+    !rate ||
+    !scoped(rate) ||
+    typeof rate.version !== 'string' ||
+    !rate.version ||
+    !rate.createdAt ||
+    (version && rate.version !== version)
+  )
     err('failed-precondition', 'Configure a valid ZiG rate first');
-  const divisor = rateMicros(rate.zigPerUsd);
-  const usdMinor = int(Number((BigInt(amount.minor) * 1000000n + divisor / 2n) / divisor), 1);
-  return {
-    usdMinor,
-    rate: { zigPerUsd: rate.zigPerUsd, version: rate.version, configuredAt: rate.createdAt },
-  };
+  rateMicros(rate.zigPerUsd);
+  return { zigPerUsd: rate.zigPerUsd as string, version: rate.version, configuredAt: rate.createdAt };
+}
+
+export function exchange(minor: number, rate: { zigPerUsd: string }, to: 'USD' | 'ZiG') {
+  const scaled = rateMicros(rate.zigPerUsd);
+  const [multiplier, divisor] = to === 'USD' ? [1000000n, scaled] : [scaled, 1000000n];
+  return int(Number((BigInt(int(minor)) * multiplier + divisor / 2n) / divisor));
 }
 
 async function balance(tx: Transaction, id: Account, opening = false) {
@@ -125,6 +139,19 @@ function post(
     createdAt: time(),
   });
   return transactionId;
+}
+
+// This is the final read in the sale transaction. No balance is exposed to the cashier.
+export async function creditSale(
+  tx: Transaction,
+  id: Account,
+  amount: Money,
+  fx: Awaited<ReturnType<typeof convert>>,
+  uid: string,
+  saleId: string,
+) {
+  const before = await balance(tx, id);
+  return post(tx, id, before, 'CREDIT', 'POS_SALE', amount, fx, uid, saleId);
 }
 
 export async function settle(

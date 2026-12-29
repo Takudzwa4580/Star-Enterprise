@@ -31,6 +31,32 @@ export function newProduct(p: Obj) {
   };
 }
 
+export function roundedRatio(numerator: bigint, denominator: bigint) {
+  return (numerator + denominator / 2n) / denominator;
+}
+
+// S04A stored ZiG recognition amounts on purchases before sales existed.
+// Recover only a complete, scoped pool. Never substitute the checkout rate.
+export async function carryingUsd(tx: Transaction, productId: string, f: FirebaseFirestore.DocumentData) {
+  if (f.currency === 'USD') return int(f.valuationMinor);
+  if (f.valuationUsdMinor !== undefined) return int(f.valuationUsdMinor);
+  if (f.quantityMilli === 0 && f.valuationMinor === 0) return 0;
+  const history = await tx.get(
+    db.collection('stockPurchases').where('productId', '==', productId).limit(101),
+  );
+  let quantity = 0,
+    usd = 0;
+  for (const row of history.docs) {
+    const purchase = row.data();
+    if (!scoped(purchase) || purchase.currency !== 'ZiG' || !purchase.rate?.version || history.size > 100)
+      err('failed-precondition', 'Inventory unavailable.');
+    quantity = int(quantity + int(purchase.quantityMilli, 1));
+    usd = int(usd + int(purchase.usdMinor, 1));
+  }
+  if (quantity !== f.quantityMilli) err('failed-precondition', 'Inventory unavailable.');
+  return usd;
+}
+
 export function totalMinor(unitMinor: number, qtyMilli: number) {
   return int(Number((BigInt(unitMinor) * BigInt(qtyMilli) + 500n) / 1000n));
 }
@@ -66,7 +92,7 @@ export async function create(
   } = p;
   const valuationMinor = totalMinor(buyingMinor, quantityMilli);
   const link = approvalRequestId ? { approvalRequestId } : {};
-  const openingFx =
+  const openingFx: { usdMinor?: number } =
     quantityMilli && currency === 'ZiG' ? await convert(tx, { currency, minor: valuationMinor }) : {};
   for (const ref of keys) tx.create(ref, { ...scope, productId: id });
   tx.create(product, {
@@ -91,6 +117,7 @@ export async function create(
     averageCostMicros: (BigInt(buyingMinor) * 10000n).toString(),
     quantityMilli,
     valuationMinor,
+    valuationUsdMinor: openingFx.usdMinor ?? valuationMinor,
     value: { currency, minor: valuationMinor },
     updatedAt: at,
   });
@@ -191,11 +218,12 @@ export async function postStock(
   const denominator = BigInt(quantityMilli);
   const weighted =
     BigInt(f.averageCostMicros) * BigInt(before) + BigInt(buyingMinor) * 10000n * BigInt(quantity);
-  const average = (weighted + denominator / 2n) / denominator;
+  const average = roundedRatio(weighted, denominator);
   const averageCostMicros = average.toString();
-  // 10,000 micros per minor unit and 1,000 milli-units per unit. Round half up.
-  const valuationMinor = int(Number((weighted + 5000000n) / 10000000n));
+  // Carry posted amounts, including prior fractional rounding, across restocks.
   const total = totalMinor(buyingMinor, quantity);
+  const valuationMinor = int(int(f.valuationMinor) + total);
+  const previousUsd = await carryingUsd(tx, productId, f);
   const purchase = db.collection('stockPurchases').doc();
   const movement = db.collection('stockMovements').doc();
   const settlement = await settle(tx, purchase.id, { currency, minor: total }, input, uid);
@@ -204,6 +232,7 @@ export async function postStock(
     quantityMilli,
     averageCostMicros,
     valuationMinor,
+    valuationUsdMinor: int(previousUsd + settlement.usdMinor),
     value: { currency, minor: valuationMinor },
     updatedAt: at,
   });

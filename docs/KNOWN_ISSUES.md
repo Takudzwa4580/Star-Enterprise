@@ -61,3 +61,12 @@ All other baseline rows remain open. S04A supersedes the S03 settlement limitati
 - SE08 and SE09 are covered for purchases only. POS tender handling and FX remain unverified until checkout exists. SE15 and SE26 remain open for repayments and expenses.
 - Historical pending proposals without settlement instructions require rejection and resubmission. Legacy ZiG resolution requires a verifiable configured rate version. Conflicting legacy evidence blocks processing for investigation.
 - Full creditor management, repayments, Settings rate controls and the transfer frontend remain deferred. Outstanding dependency vulnerabilities remain deployment gates.
+
+## S04B disposition
+
+- SE04, SE05 and SE06 resolved for trusted checkout. A sale posts atomically to shared inventory. Duplicate keys replay once, conflicting payloads fail and only one concurrent cashier can sell the last unit.
+- SE08 and SE09 resolved for backend checkout. Cash and online credit their selected accounts only. Quote versions and price snapshots prevent silent changes. The POS frontend remains outstanding.
+- SE14 resolved for new checkout records. Native and historical USD costs are retained per sale. Later purchases and rate changes do not rewrite them. SE10, SE11 and SE12 still require future reporting verification. The backend preserves negative gross profit.
+- SE02 and SE25 remain partial overall. The sale suite verifies operational-only cashier receipts, scoped membership, confidential SDK denials and checkout validation. No client checkout UI, offline cache workflow or reports were added.
+- Existing USD stock uses its stored opening valuation. Earlier rounding differences are not retroactively restated. A legacy ZiG pool without a USD carrying value requires complete scoped pre-sale purchase evidence with rate versions and matching quantities, up to 100 records per product. Missing or excessive evidence blocks the operation pending reconciliation.
+- Sequential fiscal numbering, tax policy, shifts, held carts, printable receipts, refunds and external payment verification remain outside S04B. Existing dependency findings remain deployment gates.

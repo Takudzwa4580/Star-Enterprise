@@ -14,3 +14,14 @@ manageProduct and reviewApproval share postStock and settle. The server derives 
 exchangeRates/current points to the active version by storing its snapshot. exchangeRates/{version} retains each configuration. Paid purchases link to a ledger transaction. Credit purchases link to an OPEN creditors obligation with original outstanding money. Legacy blocked rows remain immutable evidence. Check the linked purchase settlementStatus before treating a legacy block as unresolved. See [S04A](milestones/S04A.md) for commands and verification.
 
 [Contracts](../functions/src/contracts.ts) use checked integer minor amounts, thousandths of units and string-encoded millionths of currency per unit. Use exact integer intermediates, round half away from zero at posting and allocate final residual to inventory depletion. Preserve source currency, rational exchange rate and historical cost. Recognize inventory cost on sale, keep repayments separate from expenses and retain losses.
+
+## S04B checkout
+
+An active cashier calls getCheckoutRate when ZiG is involved. This operation returns only zigPerUsd and version. The exchangeRates collection stays owner-only. completeSale validates an operational command, rechecks membership in the transaction, reads the actor-scoped audit entry, catalogue and cost snapshots, any required rate and the selected account, then commits the following together.
+
+- sales holds the scoped cashier receipt. The immutable receipt number uses the full Firestore sale document ID prefixed with SE-. This gives unique, nonsequential numbers without exposing a business-wide counter.
+- saleFinancials holds account, ledger and movement references, idempotency reference, native and USD cost evidence, conversion snapshot, revenue, COGS and signed gross profit. The document ID equals the sale ID.
+- products and productFinancials decrease together, with a SALE stockMovements document per product. financialTransactions records one POS_SALE credit linked by referenceId through the existing S04A posting helper.
+- auditLogs stores the command fingerprint and replay response. A retry requires the same UID, scope, key and normalized command. Active membership is required even on replay.
+
+Existing Rules restrict receipt reads to the active scoped actor or owner. Financial, movement and audit reads remain owner-only. All client writes are denied. See [S04B](milestones/S04B.md).
