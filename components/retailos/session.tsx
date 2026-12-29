@@ -11,7 +11,7 @@ import {
 import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import type { UserProfile } from '@/lib/backend/contracts';
-import { Button, Card, FieldLabel } from './controls';
+import { Button, FieldLabel } from './controls';
 import Workspace from './workspace';
 
 function Login({ notice }: { notice: string }) {
@@ -49,19 +49,19 @@ function Login({ notice }: { notice: string }) {
     }
   }
   return (
-    <main className="grid min-h-screen place-items-center bg-[#f6f9f4] p-4">
-      <Card className="w-full max-w-sm p-6 shadow-sm sm:p-8">
-        <div className="mb-7 flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#174A24] text-[#A3E635]">
-            <ShoppingBasket size={19} />
-          </span>
-          <div>
-            <div className="text-base font-bold tracking-tight text-[#174A24]">
-              Star <span className="text-[#628e21]">Enterprise</span>
-            </div>
-            <p className="text-[9px] uppercase tracking-[0.12em] text-[#667069]">Supermarket workspace</p>
+    <main className="grid min-h-screen grid-rows-[auto_1fr] bg-white md:grid-cols-2 md:grid-rows-1">
+      <div className="flex items-center justify-center gap-3 border-b border-[#e2e9e0] bg-[#f3f7f1] px-6 py-10 md:gap-5 md:border-b-0 md:border-r md:p-10">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#174A24] text-[#A3E635] lg:h-20 lg:w-20 lg:rounded-3xl">
+          <ShoppingBasket className="h-6 w-6 lg:h-10 lg:w-10" />
+        </span>
+        <div>
+          <div className="text-xl font-bold tracking-tight text-[#174A24] lg:text-4xl">
+            Star <span className="text-[#628e21]">Enterprise</span>
           </div>
+          <p className="text-[10px] uppercase tracking-[0.12em] text-[#667069] lg:mt-2 lg:text-xs">Supermarket workspace</p>
         </div>
+      </div>
+      <div className="mx-auto w-full max-w-sm px-6 py-10 md:self-center">
         <h1 className="mb-5 text-xl font-semibold tracking-tight">
           {recover ? 'Reset your password' : 'Sign in'}
         </h1>
@@ -108,7 +108,7 @@ function Login({ notice }: { notice: string }) {
             {recover ? 'Back to sign in' : 'Forgot password?'}
           </Button>
         </form>
-      </Card>
+      </div>
     </main>
   );
 }
