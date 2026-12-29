@@ -50,64 +50,66 @@ function Login({ notice }: { notice: string }) {
   }
   return (
     <main className="grid min-h-screen place-items-center bg-[#f6f9f4] p-4">
-      <Card className="w-full max-w-sm p-6 shadow-sm sm:p-8">
-        <div className="mb-7 flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#174A24] text-[#A3E635]">
-            <ShoppingBasket size={19} />
+      <Card className="grid w-full max-w-sm overflow-hidden shadow-sm md:max-w-3xl md:grid-cols-2">
+        <div className="flex items-center gap-3 px-6 pt-6 sm:px-8 sm:pt-8 md:gap-4 md:border-r md:border-[#e2e9e0] md:bg-[#f3f7f1] md:p-10">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#174A24] text-[#A3E635] md:h-14 md:w-14 md:rounded-2xl">
+            <ShoppingBasket className="h-5 w-5 md:h-7 md:w-7" />
           </span>
           <div>
-            <div className="text-base font-bold tracking-tight text-[#174A24]">
+            <div className="text-base font-bold tracking-tight text-[#174A24] md:text-2xl">
               Star <span className="text-[#628e21]">Enterprise</span>
             </div>
-            <p className="text-[9px] uppercase tracking-[0.12em] text-[#667069]">Supermarket workspace</p>
+            <p className="text-[9px] uppercase tracking-[0.12em] text-[#667069] md:mt-1 md:text-[10px]">Supermarket workspace</p>
           </div>
         </div>
-        <h1 className="mb-5 text-xl font-semibold tracking-tight">
-          {recover ? 'Reset your password' : 'Sign in'}
-        </h1>
-        <form className="space-y-4" onSubmit={submit}>
-          <label className="block">
-            <FieldLabel>Email</FieldLabel>
-            <input className="field" required type="email" name="email" autoComplete="username" />
-          </label>
-          {!recover && (
+        <div className="p-6 sm:p-8 md:p-10">
+          <h1 className="mb-5 text-xl font-semibold tracking-tight">
+            {recover ? 'Reset your password' : 'Sign in'}
+          </h1>
+          <form className="space-y-4" onSubmit={submit}>
             <label className="block">
-              <FieldLabel>Password</FieldLabel>
-              <input
-                className="field"
-                required
-                type="password"
-                name="password"
-                autoComplete="current-password"
-              />
+              <FieldLabel>Email</FieldLabel>
+              <input className="field" required type="email" name="email" autoComplete="username" />
             </label>
-          )}
-          {error && (
-            <p role="alert" className="text-xs text-red-700">
-              {error}
-            </p>
-          )}
-          {sent && (
-            <p role="status" className="text-xs text-[#174A24]">
-              If this email is registered, check your inbox for a reset link.
-            </p>
-          )}
-          <Button type="submit" disabled={busy} className="w-full py-2.5">
-            {busy ? 'Please wait…' : recover ? 'Send reset email' : 'Sign in'}
-          </Button>
-          <Button
-            variant="ghost"
-            className="w-full"
-            disabled={busy}
-            onClick={() => {
-              setRecover(!recover);
-              setError('');
-              setSent(false);
-            }}
-          >
-            {recover ? 'Back to sign in' : 'Forgot password?'}
-          </Button>
-        </form>
+            {!recover && (
+              <label className="block">
+                <FieldLabel>Password</FieldLabel>
+                <input
+                  className="field"
+                  required
+                  type="password"
+                  name="password"
+                  autoComplete="current-password"
+                />
+              </label>
+            )}
+            {error && (
+              <p role="alert" className="text-xs text-red-700">
+                {error}
+              </p>
+            )}
+            {sent && (
+              <p role="status" className="text-xs text-[#174A24]">
+                If this email is registered, check your inbox for a reset link.
+              </p>
+            )}
+            <Button type="submit" disabled={busy} className="w-full py-2.5">
+              {busy ? 'Please wait…' : recover ? 'Send reset email' : 'Sign in'}
+            </Button>
+            <Button
+              variant="ghost"
+              className="w-full"
+              disabled={busy}
+              onClick={() => {
+                setRecover(!recover);
+                setError('');
+                setSent(false);
+              }}
+            >
+              {recover ? 'Back to sign in' : 'Forgot password?'}
+            </Button>
+          </form>
+        </div>
       </Card>
     </main>
   );
