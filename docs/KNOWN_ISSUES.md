@@ -70,3 +70,9 @@ All other baseline rows remain open. S04A supersedes the S03 settlement limitati
 - SE02 and SE25 remain partial overall. The sale suite verifies operational-only cashier receipts, scoped membership, confidential SDK denials and checkout validation. No client checkout UI, offline cache workflow or reports were added.
 - Existing USD stock uses its stored opening valuation. Earlier rounding differences are not retroactively restated. A legacy ZiG pool without a USD carrying value requires complete scoped pre-sale purchase evidence with rate versions and matching quantities, up to 100 records per product. Missing or excessive evidence blocks the operation pending reconciliation.
 - Sequential fiscal numbering, tax policy, shifts, held carts, printable receipts, refunds and external payment verification remain outside S04B. Existing dependency findings remain deployment gates.
+
+## S05 disposition
+
+- SE10, SE11, SE12, SE13, SE15, SE24, SE26 and SE28 are resolved for the connected screens, with emulator and browser tests.
+- SE19 is resolved. Receipts print with the shop's details.
+- SE20 and SE31 remain open. There are no shifts and no tax calculation.

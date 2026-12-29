@@ -1,12 +1,15 @@
 # Star Enterprise
 Supermarket workspace with point of sale, stock, creditors, accounts, approvals and team. Going live: [deployment](docs/DEPLOYMENT.md). See [architecture](docs/ARCHITECTURE.md) and [sprint](docs/DEVELOPMENT_ROADMAP.md).
 
-Use Node 22, npm and JDK 25. Run `npm ci` and `npm --prefix functions ci`. Copy .env.example to .env.local for local use only. Start `npm run emulators` and wait for the API to report that it is listening. In another terminal run `npm run seed`, then `npm run dev`. Open http://127.0.0.1:3000. Emulator accounts are owner@example.test, worker1@example.test and worker2@example.test with synthetic password `Demo-only-937!`. Reload requires fresh login. Seed only a disposable local environment. Emulator reset emails appear in the local Auth emulator output.
+Use Node 22, npm and JDK 25. Run `npm ci` and copy `.env.example` to `.env.local`. Start `npm run emulators`. In another terminal run `npm run seed`, then `npm run dev`, and open http://127.0.0.1:3000. Emulator accounts are owner@example.test, worker1@example.test and worker2@example.test with the synthetic password `Demo-only-937!`. Reloading requires a fresh login.
 
-With emulators running, run `npm run test:security`, `npm run typecheck`, `npm test`, `npm run build` and `npm run test:e2e`. Browser tests use the built app on 3311. Both integration suites create disposable worker records.
+## Checks
 
-## Owner bootstrap for a future authorized environment
-No public bootstrap endpoint. Before pilot, disable end-user signup and deletion at the identity provider, enable email/password and configure approved recovery domains. Verify direct signup denial. With explicit authorization, a trusted operator using temporary restricted Admin credentials verifies the intended project, business and branch and confirms no existing owner. Create a fresh Auth UID for the verified owner email with a random undisclosed password. In one Firestore transaction check the sole owner invariant, create users/{uid} with the UserProfile contract, active true and role owner, and append a server-timestamped audit record. Send a secure reset link to that owner, verify sign-in and revoke bootstrap privileges. Never adopt an existing unverified UID or use emulator fixtures. No production provisioning is authorized.
+```sh
+npm run lint && npm run typecheck && npm test
+npm run test:emulators            # or name suites: npm run test:emulators -- sales rules
+npm run build && npm run test:e2e # with emulators running and freshly seeded
+```
 
 ## Recovery
 If working from the M00.1 bundle, restore into a new directory. Keep the original workspace and evidence intact.

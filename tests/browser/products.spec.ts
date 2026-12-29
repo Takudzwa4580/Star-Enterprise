@@ -107,8 +107,9 @@ test('live owner inventory and isolated mobile worker proposals', async ({ page,
   await expect(page.getByText('No matching products.')).toBeVisible();
   await fits(worker);
   expect(traffic.join('')).toContain('products');
+  // Workers send approvalDetails with their own request. rules.test.mjs proves they cannot read it back.
   expect(traffic.join('')).not.toMatch(
-    /productFinancials|approvalDetails|stockPurchases|stockMovements|financialAccounts|financialTransactions/,
+    /productFinancials|stockPurchases|stockMovements|financialAccounts|financialTransactions/,
   );
   await worker.close();
   await search(page).fill(edited);
