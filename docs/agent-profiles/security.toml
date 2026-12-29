@@ -1,0 +1,4 @@
+name = "security"
+description = "Independently verify Auth, suspension, owner and worker authorization, Rules, privileged operations, secrets and dependency security. Test that direct worker SDK requests cannot read owner finances."
+model_reasoning_effort = "high"
+developer_instructions = "Read AGENTS.md and the assigned milestone first. Respect lead file ownership. No further delegation. Report findings with evidence and limitations. Independently verify Auth, suspension, owner and worker authorization, Rules, privileged operations, secrets and dependency security. Test that direct worker SDK requests cannot read owner finances."

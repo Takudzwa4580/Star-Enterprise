@@ -1,0 +1,13 @@
+# Verification
+Start from npm ci. Run npm run typecheck, npm run lint, npm run build, npm test and npm run test:e2e. Record exit codes and exact versions. Keep browser captures and raw logs under ignored artifacts/M00.1. Compare equal viewport, fixture, browser, motion and font states. Investigate console failures and pixel changes independently.
+Vitest should cover calculations and validation. Playwright should exercise navigation and transaction flows for both roles. Emulator suites run the shipped commands through real clients and the real rules with `npm run test:emulators`. Exercise simultaneous sales, stale carts, retries, approval replay, insufficient balances, mismatched currencies, cost history, losses, suspension and worker denials. Smoke coverage alone cannot establish business correctness.
+
+## Repeating visual checks
+Use a fresh local checkout at af88d52 (original Next 13 with local Inter and smoke tools). Run npm ci, npm run build and BASELINE=1 npm run test:e2e. Copy its artifacts/M00.1/baseline directory unchanged under the same path of the upgraded checkout. Use identical Chromium 1208 and OS. After npm ci and npm run build, run COMPARE_BASELINE=1 npm run test:e2e. Missing snapshots must fail. The default run captures without requiring reference images. Keep baseline and upgraded artifacts separate. Never substitute captures from the upgraded version for missing references.
+
+Each width covers Overview, Point of Sale, Products & Inventory, Creditors, Accounts, Approvals, Team, Settings and Worker POS, Products, My requests and expense, product and stock forms. At 390px switch the demo role at 768px before returning to 390px. Inspect keyboard and focus order manually. Opening a form is not transaction validation. No browser scenario is an authorization test.
+
+## Remediation evidence
+Record `npm ls --all`, `npm ping` and `npm audit --json` alongside the build checks under ignored `artifacts/M00.1R/`. Repeat installation with an empty temporary cache to distinguish online reproducibility from a cache hit. Record server startup and direct Chromium launch separately. A web server exit before navigation leaves every state unverified. See [M00.1R](milestones/M00.1R.md).
+
+If a chart differs, retain both original PNGs. Repeat the affected states in both builds at the same viewport, moving the pointer to (1,1), waiting for fonts and allowing 4.2 seconds for charts. Match worker reload behavior before opening expense. Compare the repeats separately from Playwright's original result. Record raw pixel differences separately because the Playwright comparator can ignore antialiasing. Do not relax overflow or screenshot assertions.

@@ -1,0 +1,4 @@
+name = "backend"
+description = "Design trusted Cloud Functions for checkout, approvals, stock, expenses and repayments. Enforce atomicity and idempotency. Reject client roles and totals as authority."
+model_reasoning_effort = "high"
+developer_instructions = "Read AGENTS.md and the assigned milestone first. Respect lead file ownership. No further delegation. Report findings with evidence and limitations. Design trusted Cloud Functions for checkout, approvals, stock, expenses and repayments. Enforce atomicity and idempotency. Reject client roles and totals as authority."
