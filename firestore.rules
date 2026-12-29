@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function scoped(data) {
+      return data.businessId == 'star' && data.branchId == 'main';
+    }
+    function member() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function active() {
+      return request.auth != null && scoped(member()) && member().uid == request.auth.uid
+        && member().active == true && member().role in ['owner','worker'];
+    }
+    function owner() { return active() && member().role == 'owner'; }
+    match /users/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid && scoped(resource.data);
+      allow read: if owner() && scoped(resource.data);
+    }
+    match /products/{id} {
+      allow read: if active() && scoped(resource.data);
+    }
+    match /{collection}/{id} {
+      allow read: if collection in ['sales','approvalRequests','notifications']
+        && active() && scoped(resource.data)
+        && (owner() || resource.data.actorUid == request.auth.uid);
+      allow read: if collection in ['businesses','branches','productFinancials','stockMovements',
+        'stockPurchases','saleFinancials','expenses','financialAccounts','financialTransactions',
+        'creditors','creditorRepayments','cashierShifts','auditLogs','settings','exchangeRates']
+        && owner() && scoped(resource.data);
+    }
+  }
+}

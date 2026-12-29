@@ -1,5 +1,5 @@
 # Access model
-The current demo lets visitors impersonate the owner. Use only synthetic records on loopback.
+S02 uses Firebase identities and server-confirmed profiles. Use only synthetic records on loopback. The table describes target capabilities, including modules still unavailable.
 
 | Capability | Business Owner | Worker |
 |---|---|---|

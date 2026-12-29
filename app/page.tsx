@@ -1,5 +1,5 @@
-import RetailOSApp from '../components/retailos/retailos-app';
+import Session from '@/components/retailos/session';
 
 export default function Home() {
-  return <RetailOSApp />;
+  return <Session />;
 }

@@ -69,3 +69,4 @@ firebase-debug*.log
 playwright/.auth/
 firebase-export-*/
 .secret.local
+/functions/lib/

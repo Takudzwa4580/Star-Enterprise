@@ -1,0 +1,37 @@
+import {initializeApp} from 'firebase-admin/app'
+import {getAuth} from 'firebase-admin/auth'
+import {getFirestore, FieldValue} from 'firebase-admin/firestore'
+
+const projectId='demo-star-enterprise'
+if (process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099'
+  || process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'
+  || (process.env.GCLOUD_PROJECT && process.env.GCLOUD_PROJECT!==projectId)) {
+  throw new Error('Local demo emulators required')
+}
+initializeApp({projectId})
+const auth=getAuth(), db=getFirestore(), batch=db.batch()
+function write(path, fields) {
+  batch.set(db.doc(path),{businessId:'star',branchId:'main',createdAt:FieldValue.serverTimestamp(),...fields})
+}
+for(const uid of ['owner','worker1','worker2']){
+  const email=uid+'@example.test', name='Demo '+uid
+  const data={email,displayName:name,password:'Demo-only-937!',disabled:false}
+  try { await auth.createUser({uid,...data}) }
+  catch(error){
+    if(error.code!=='auth/uid-already-exists') throw error
+    await auth.updateUser(uid,data)
+  }
+  write('users/'+uid,{uid,name,email,phone:'',active:true,role:uid==='owner'?'owner':'worker'})
+}
+write('businesses/star',{name:'Star Enterprise demo'})
+write('branches/main',{name:'Main Branch'})
+write('products/rice',{name:'Rice',sku:'R1',barcode:'001',category:'Grocery',sellingPrice:{currency:'USD',minor:350},quantityMilli:5000,active:true})
+write('productFinancials/rice',{averageCostMicros:'2000000',value:{currency:'USD',minor:1000}})
+for(const key of ['financialAccounts','saleFinancials','creditors','expenses','auditLogs','stockPurchases']){
+  write(key+'/private',{fixture:true})
+}
+for(const actorUid of ['worker1','worker2']){
+  for(const key of ['approvalRequests','sales']) write(key+'/'+actorUid,{actorUid,fixture:true})
+}
+await batch.commit()
+await db.terminate()
