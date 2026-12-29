@@ -24,7 +24,7 @@ type Entry = {
   valuationMinor: number;
 };
 
-function useRecords<T>(name: string, productId?: string) {
+export function useRecords<T>(name: string, productId?: string) {
   const [rows, setRows] = useState<T[] | null>();
   useEffect(() => {
     const feed = query(
@@ -46,11 +46,11 @@ function useRecords<T>(name: string, productId?: string) {
   return rows;
 }
 
-function decimal(value: number | string, places = 2) {
+export function decimal(value: number | string, places = 2) {
   const digits = String(value).padStart(places + 1, '0');
   return digits.slice(0, -places) + '.' + digits.slice(-places);
 }
-const quantity = (n: number) => decimal(n, 3).replace(/\.?0+$/, '');
+export const quantity = (n: number) => decimal(n, 3).replace(/\.?0+$/, '');
 const status = (p: Item) =>
   !p.quantityMilli ? 'Out of stock' : p.quantityMilli <= p.minimumStockMilli ? 'Low stock' : 'In stock';
 
@@ -357,11 +357,16 @@ function Editor({
 
 export default function Products({
   owner,
+  target,
   requests,
 }: {
   owner: boolean;
+  target?: string;
   requests?: Record<string, unknown>[];
 }) {
+  useEffect(() => {
+    if (target) document.getElementById('mine-' + target)?.scrollIntoView({ block: 'center' });
+  }, [target, requests]);
   const rows = useRecords<Item>('products');
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
@@ -498,7 +503,11 @@ export default function Products({
                     .map((r) => {
                       const p = r.payload as Record<string, string | number>;
                       return (
-                        <div key={String(r.id)} className="border-t pt-2">
+                        <div
+                          key={String(r.id)}
+                          id={'mine-' + r.id}
+                          className={target === r.id ? 'rounded-lg bg-[#e9f6e7] p-2' : 'border-t pt-2'}
+                        >
                           {r.type === 'NEW_PRODUCT' ? 'New product' : 'Add stock'} ·{' '}
                           {p.name || rows?.find((i) => i.id === p.productId)?.name || p.productId} ·{' '}
                           {quantity(Number(p.quantityMilli))}{' '}

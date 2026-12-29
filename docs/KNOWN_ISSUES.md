@@ -1,5 +1,5 @@
-# Open prototype issues from M00.0
-All rows remain open. Locations are baseline lines of components/retailos/retailos-app.tsx unless marked D for lib/mock-data.ts. Reproduce only with isolated synthetic fixtures. Milestones are proposed.
+# Prototype issue register from M00.0
+Rows describe the original prototype. The S03 disposition below supersedes the baseline status. Locations are baseline lines of components/retailos/retailos-app.tsx unless marked D for lib/mock-data.ts. Reproduce only with isolated synthetic fixtures. Milestones are proposed.
 
 | ID | Severity | Module and source | Reproduce | Current | Expected | Target | Verify |
 |---|---|---|---|---|---|---|---|
@@ -35,4 +35,21 @@ All rows remain open. Locations are baseline lines of components/retailos/retail
 | SE30 | Medium | Navigation 59,97,112–114 | Try Scan, Exit, Help, logout, barcode overlay and modal Escape | Inert or incomplete | Functional accessible actions | M08 | Keyboard and browser tests |
 | SE31 | High | POS 97 | Inspect inclusive tax breakdown | Fixed 15% of total | Approved tax treatment | M04 | Approved tax fixtures |
 
-M00.1R leaves all 31 issues open. The [verification results](milestones/M00.1R.md) are tracked separately. Unit smoke checks cannot establish financial accuracy or access control.
+At M00.1R all 31 issues were open. The [verification results](milestones/M00.1R.md) are tracked separately. Unit smoke checks cannot establish financial accuracy or access control.
+
+
+## S03 disposition
+
+See [S03D and S03E verification](milestones/S03DE.md). Resolution applies to the connected workspace and tested roles only.
+
+| Issues | Status | Evidence |
+|---|---|---|
+| SE01, SE03 | Resolved | Authenticated navigation, role tampering, suspension, anonymous access and logout checks |
+| SE16, SE29 | Resolved | Concurrent approval and replay checks, authenticated attribution, owner-only review notes and new SKU workflow |
+| SE18, SE27 | Resolved | Genuine movements, details preselection, live stock updates, edit and pagination |
+| SE21 | Resolved | Owner provisions, edits, suspends and reactivates workers |
+| SE23 | Resolved | Recipient isolation, personal notification panel, persistent read state and request links |
+| SE02, SE04, SE25 | Partial | Tested worker separation, shared inventory and trusted product validation. Broader cache, checkout and other module checks remain open |
+| SE17 | Partial | Purchase cost, date and movement evidence verified for stock additions. Complete purchase notes and settlement remain open |
+
+All other baseline rows remain open. S04 must retain the blocked account settlement and unidentified creditor mapping issues. Outstanding dependency vulnerabilities remain deployment gates pending remediation and verification. Historical [audit evidence](milestones/M00.1R.md) does not establish current dependency counts.

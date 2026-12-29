@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import type { UserProfile } from '@/functions/src/contracts';
 import { Button, Card, PageHeader, cn } from './controls';
+import Notifications from './notifications';
+import Approvals from './approvals';
 import Products from './products';
 import Team from './team';
 import { collection, onSnapshot, query, where, orderBy } from 'firebase/firestore';
@@ -243,6 +245,7 @@ export default function Workspace({ profile, logout }: { profile: UserProfile; l
   const [active, setActive] = useState<ViewKey>(owner ? 'overview' : 'pos');
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
+  const [target, setTarget] = useState<{ id: string; key: number }>();
   const [requests, setRequests] = useState<Record<string, unknown>[]>();
   useEffect(() => {
     const feed = query(
@@ -280,6 +283,7 @@ export default function Workspace({ profile, logout }: { profile: UserProfile; l
         pendingCount={(requests ?? []).filter((r) => r.status === 'PENDING').length}
         onToggle={() => setCollapsed(!collapsed)}
         onNavigate={(view) => {
+          setTarget(undefined);
           setActive(view);
           setMobile(false);
         }}
@@ -297,15 +301,31 @@ export default function Workspace({ profile, logout }: { profile: UserProfile; l
             </button>
             {owner ? 'Owner workspace' : 'Worker workspace'}
           </div>
-          <Button variant="secondary" onClick={logout}>
-            <LogOut size={14} />
-            Log out
-          </Button>
+          <div className="flex items-center gap-2">
+            <Notifications
+              uid={profile.uid}
+              navigate={(id) => {
+                setTarget({ id, key: Date.now() });
+                setActive(owner ? 'approvals' : 'products');
+              }}
+            />
+            <Button variant="secondary" onClick={logout}>
+              <LogOut size={14} />
+              Log out
+            </Button>
+          </div>
         </header>
         <main className="flex-1 p-4 lg:p-6">
           <PageHeader meta={viewMeta[active]} />
           {active === 'products' ? (
-            <Products owner={owner} requests={owner ? undefined : requests} />
+            <Products
+              key={target?.key}
+              target={target?.id}
+              owner={owner}
+              requests={owner ? undefined : requests}
+            />
+          ) : active === 'approvals' && owner ? (
+            <Approvals key={target?.key} requests={requests} target={target?.id} />
           ) : owner && active === 'team' ? (
             <Team />
           ) : (
