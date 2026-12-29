@@ -1,0 +1,146 @@
+import { FieldValue, type Transaction } from 'firebase-admin/firestore';
+import { onCall } from 'firebase-functions/v2/https';
+import { db } from './firebase';
+import {
+  activeProduct, authorize, create, documentId, err, hash, newProduct, object, postStock,
+  scope, scoped, stockInput, str,
+} from './products';
+
+function fields(value: unknown, allowed: string[]) {
+  const data = object(value);
+  if (Object.keys(data).some(key => !allowed.includes(key))) err('invalid-argument', 'Unexpected field');
+  return data;
+}
+
+function proposal(type: unknown, value: unknown) {
+  if (type === 'NEW_PRODUCT') {
+    const payload = newProduct(fields(value, [
+      'name', 'category', 'unit', 'currency', 'sku', 'barcode', 'buyingMinor',
+      'sellingMinor', 'quantityMilli', 'minimumStockMilli',
+    ]));
+    return { type, payload } as const;
+  }
+  if (type === 'ADD_STOCK') {
+    const data = fields(value, [
+      'productId', 'quantityMilli', 'currency', 'buyingMinor', 'paymentStatus', 'purchaseDate', 'notes',
+    ]);
+    const notes = data.notes === undefined || data.notes === '' ? '' : str(data.notes, 500);
+    return { type, payload: { ...stockInput(data), notes } } as const;
+  }
+  err('invalid-argument', 'Unsupported proposal');
+}
+
+function notify(tx: Transaction, recipientUid: string, requestId: string, requestType: string, type: string) {
+  tx.create(db.collection('notifications').doc(), {
+    ...scope, recipientUid, requestId, requestType, type, readAt: null, createdAt: FieldValue.serverTimestamp(),
+  });
+}
+
+export const submitProductRequest = onCall(async req => {
+  const uid = req.auth?.uid;
+  if (!uid) err('permission-denied', 'Sign in required');
+  const data = fields(req.data, ['requestId', 'type', 'payload']);
+  const command = proposal(data.type, data.payload);
+  const id = hash([uid, str(data.requestId)]);
+  const ref = db.collection('approvalRequests').doc(id);
+  const privateRef = db.collection('approvalDetails').doc(id);
+  const fingerprint = hash(command);
+
+  return db.runTransaction(async tx => {
+    if ((await authorize(uid, tx)).role !== 'worker') err('permission-denied', 'Worker submission only');
+    const [existing, details] = await tx.getAll(ref, privateRef);
+    const prior = existing.data();
+    if (prior) {
+      if (!scoped(prior) || prior.submittedByUid !== uid || !scoped(details.data()) ||
+          details.get('fingerprint') !== fingerprint) err('already-exists', 'Request ID reused');
+      return { id, status: prior.status };
+    }
+
+    if (command.type === 'ADD_STOCK') {
+      const { p } = await activeProduct(tx, command.payload.productId);
+      if (p.sellingPrice.currency !== command.payload.currency) err('failed-precondition', 'Currency mismatch');
+    }
+    const owners = await tx.get(db.collection('users').where('businessId', '==', scope.businessId)
+      .where('branchId', '==', scope.branchId).where('role', '==', 'owner').where('active', '==', true));
+    const recipients = owners.docs.filter(doc => doc.id === doc.get('uid'));
+    if (!recipients.length) err('failed-precondition', 'No active reviewer');
+
+    const at = FieldValue.serverTimestamp();
+    const { buyingMinor, ...payload } = command.payload;
+    tx.create(privateRef, { ...scope, buyingMinor, fingerprint, createdAt: at });
+    tx.create(ref, {
+      ...scope, id, type: command.type, payload, submittedByUid: uid, submittedAt: at, createdAt: at, status: 'PENDING',
+    });
+    for (const owner of recipients) notify(tx, owner.id, id, command.type, 'REQUEST_SUBMITTED');
+    return { id, status: 'PENDING' };
+  });
+});
+
+export const reviewApproval = onCall(async req => {
+  const uid = req.auth?.uid;
+  if (!uid) err('permission-denied', 'Sign in required');
+  const data = fields(req.data, ['requestId', 'action', 'reason', 'notes']);
+  const id = documentId(data.requestId);
+  const action = data.action;
+  if (action !== 'approve' && action !== 'reject') err('invalid-argument', 'Invalid action');
+  const reason = action === 'reject' ? str(data.reason, 500) : null;
+  if ((reason !== null && reason.length < 3) || (action === 'approve' && data.reason !== undefined)) {
+    err('invalid-argument', 'Provide a reason only for rejection, at least three characters');
+  }
+  const notes = data.notes === undefined || data.notes === '' ? null : str(data.notes, 500);
+  const reviewFingerprint = hash([uid, action, reason, notes]);
+  const ref = db.collection('approvalRequests').doc(id);
+  const privateRef = db.collection('approvalDetails').doc(id);
+
+  return db.runTransaction(async tx => {
+    await authorize(uid, tx, true);
+    const [request, details] = await tx.getAll(ref, privateRef);
+    const r = request.data(), d = details.data();
+    if (!r || !d || !scoped(r) || !scoped(d) || r.id !== id ||
+        (r.type !== 'NEW_PRODUCT' && r.type !== 'ADD_STOCK')) err('failed-precondition', 'Request unavailable');
+    const status = action === 'approve' ? 'APPROVED' : 'REJECTED';
+    if (r.status !== 'PENDING') {
+      if (r.status === status && d.reviewFingerprint === reviewFingerprint) {
+        return { status, productId: r.resultProductId };
+      }
+      err('failed-precondition', 'Already reviewed');
+    }
+    const submitter = documentId(r.submittedByUid);
+    const worker = (await tx.get(db.collection('users').doc(submitter))).data();
+    if (!worker || !scoped(worker) || worker.uid !== submitter || worker.role !== 'worker' ||
+        (action === 'approve' && worker.active !== true)) err('failed-precondition', 'Worker unavailable');
+
+    let productId: string | null = null;
+    if (action === 'approve') {
+      const command = proposal(r.type, { ...object(r.payload), buyingMinor: d.buyingMinor });
+      if (command.type === 'NEW_PRODUCT') {
+        productId = await create(tx, command.payload, submitter, uid, id);
+      } else {
+        productId = command.payload.productId;
+        const current = await activeProduct(tx, productId);
+        await postStock(tx, command.payload, current, uid, submitter, id);
+      }
+    }
+    const reviewedAt = FieldValue.serverTimestamp();
+    tx.update(privateRef, { reviewFingerprint, notes });
+    tx.update(ref, {
+      status, reviewedByUid: uid, reviewedAt, rejectionReason: reason, resultProductId: productId,
+    });
+    notify(tx, submitter, id, r.type, 'REQUEST_' + status);
+    return { status, productId };
+  });
+});
+
+export const markNotificationRead = onCall(async req => {
+  const uid = req.auth?.uid;
+  if (!uid) err('permission-denied', 'Sign in required');
+  const data = fields(req.data, ['notificationId']);
+  const ref = db.collection('notifications').doc(documentId(data.notificationId));
+  return db.runTransaction(async tx => {
+    await authorize(uid, tx);
+    const message = (await tx.get(ref)).data();
+    if (!message || !scoped(message) || message.recipientUid !== uid) err('permission-denied', 'Private notification');
+    if (message.readAt == null) tx.update(ref, { readAt: FieldValue.serverTimestamp() });
+    return { read: true };
+  });
+});

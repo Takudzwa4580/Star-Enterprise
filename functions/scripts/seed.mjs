@@ -38,7 +38,19 @@ for(const key of ['financialAccounts','saleFinancials','creditors','expenses','a
   write(key+'/private',{fixture:true})
 }
 for(const actorUid of ['worker1','worker2']){
-  for(const key of ['approvalRequests','sales']) write(key+'/'+actorUid,{actorUid,fixture:true})
+  write('sales/'+actorUid,{actorUid,fixture:true})
+  write('approvalRequests/'+actorUid,{actorUid,submittedByUid:actorUid,fixture:true})
+  write('notifications/'+actorUid,{recipientUid:actorUid,kind:'FIXTURE',readAt:null})
 }
+function pending(id,type,submittedByUid,payload,buyingMinor) {
+  write('approvalRequests/'+id,{id,type,status:'PENDING',submittedByUid,payload,submittedAt:FieldValue.serverTimestamp()})
+  write('approvalDetails/'+id,{buyingMinor})
+}
+pending('pending-product','NEW_PRODUCT','worker1',{
+  name:'Tea',sku:'TEA-1',category:'Grocery',unit:'each',currency:'USD',sellingMinor:250,quantityMilli:0,
+},150)
+pending('pending-stock','ADD_STOCK','worker2',{
+  productId:'rice',quantityMilli:1000,currency:'USD',paymentStatus:'paid',purchaseDate:'2026-12-29',
+},200)
 await batch.commit()
 await db.terminate()

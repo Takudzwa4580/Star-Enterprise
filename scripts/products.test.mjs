@@ -1,44 +1,11 @@
 import assert from 'node:assert/strict'
-import {after, test} from 'node:test'
+import {test} from 'node:test'
 import {randomUUID} from 'node:crypto'
-import {createRequire} from 'node:module'
-import {initializeApp, deleteApp} from 'firebase/app'
-import {getAuth, connectAuthEmulator, signInWithEmailAndPassword} from 'firebase/auth'
-import {getFunctions, connectFunctionsEmulator, httpsCallable} from 'firebase/functions'
-import {getFirestore, connectFirestoreEmulator, doc, getDocFromServer, updateDoc} from 'firebase/firestore'
-
-const projectId = 'demo-star-enterprise'
-assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8080')
-assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, '127.0.0.1:9099')
-const backend = createRequire(new URL('../functions/package.json', import.meta.url))
-const admin = backend('firebase-admin/app')
-const server = admin.initializeApp({projectId})
-const db = backend('firebase-admin/firestore').getFirestore(server)
-const apps = []
-after(async () => {
-  await Promise.all(apps.map(app => deleteApp(app)))
-  await db.terminate()
-  await admin.deleteApp(server)
-})
+import {client as connect, db, denied, rows} from './emulator-client.mjs'
 
 async function client(uid) {
-  const app = initializeApp({projectId, apiKey: 'local-only'}, uid)
-  apps.push(app)
-  const auth = getAuth(app)
-  const api = getFunctions(app)
-  const store = getFirestore(app)
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099', {disableWarnings:true})
-  connectFunctionsEmulator(api, '127.0.0.1', 5001)
-  connectFirestoreEmulator(store, '127.0.0.1', 8080)
-  if (uid !== 'guest') {
-    await signInWithEmailAndPassword(auth, uid+'@example.test', 'Demo-only-937!')
-  }
-  const call = httpsCallable(api, 'manageProduct')
-  return {
-    run: async data => (await call({requestId:randomUUID(), ...data})).data,
-    read: async path => (await getDocFromServer(doc(store, path))).data(),
-    write: path => updateDoc(doc(store, path), {quantityMilli:1}),
-  }
+  const c = await connect(uid)
+  return {...c, run: data => c.call('manageProduct',{requestId:randomUUID(), ...data})}
 }
 
 const owner = await client('owner')
@@ -54,10 +21,7 @@ const stock = productId => ({
   action:'stock', productId, quantityMilli:1000, currency:'USD', buyingMinor:201,
   paymentStatus:'paid', purchaseDate:'2026-12-29',
 })
-const rows = async (name, field, value) =>
-  (await db.collection(name).where(field,'==',value).get()).docs.map(d => ({...d.data(),id:d.id}))
 const history = (name, id) => rows(name,'productId',id)
-const denied = promise => assert.rejects(promise, {code:'permission-denied'})
 const rejects = (data, code) => assert.rejects(owner.run(data), {code:'functions/'+code})
 
 test('opening inventory creates one linked movement, without payment, debt or expense', async () => {

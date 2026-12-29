@@ -19,11 +19,21 @@ service cloud.firestore {
     match /products/{id} {
       allow read: if active() && scoped(resource.data);
     }
-    match /{collection}/{id} {
-      allow read: if collection in ['sales','approvalRequests','notifications']
-        && active() && scoped(resource.data)
+    match /approvalRequests/{id} {
+      allow read: if active() && scoped(resource.data)
+        && (owner() || resource.data.submittedByUid == request.auth.uid);
+    }
+    match /notifications/{id} {
+      allow read: if active() && scoped(resource.data)
+        && resource.data.recipientUid == request.auth.uid;
+    }
+    match /sales/{id} {
+      allow read: if active() && scoped(resource.data)
         && (owner() || resource.data.actorUid == request.auth.uid);
-      allow read: if collection in ['businesses','branches','productFinancials','stockMovements',
+    }
+    // No client writes. Keep the owner allowlist disjoint from the matches above.
+    match /{collection}/{id} {
+      allow read: if collection in ['approvalDetails','businesses','branches','productFinancials','stockMovements',
         'stockPurchases','saleFinancials','expenses','financialAccounts','financialTransactions',
         'creditors','creditorRepayments','cashierShifts','auditLogs','settings','exchangeRates']
         && owner() && scoped(resource.data);

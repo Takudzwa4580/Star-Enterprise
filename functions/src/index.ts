@@ -5,6 +5,7 @@ import { FieldValue, type Transaction } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import type { Scope, UserProfile } from './contracts';
 export { manageProduct } from './products';
+export { submitProductRequest, reviewApproval, markNotificationRead } from './approvals';
 
 const auth = getAuth();
 const users = db.collection('users');
