@@ -11,7 +11,7 @@ Project `star-shops-hub` runs on Firebase's free plan. There is no server, no Cl
 ## Publish an update
 
 1. Pass every check: `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:emulators`, then `npm run build` and the browser tests.
-2. Put the values below in `.env.production.local`. Move `.env.local` aside first because it overrides them.
+2. Put the values below in `.env.hosting`. Git ignores it, and only `build:hosting` reads it, so other builds never reach the live shop.
 3. `npm run build:hosting`
 4. `npx firebase deploy --only firestore,hosting --project star-shops-hub`
 
