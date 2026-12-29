@@ -17,3 +17,6 @@ Each completed with inherited model (global default gpt-6.3-astra, actual runtim
 | qa | high | Identified missing scripts and prioritized stock, authorization and posting regressions |
 | devops | medium | Reviewed dependency restore, font and audit failures |
 | reviewer | high | Flagged bundle recovery, build lint bypass and missing tests at initial review |
+
+## Recovery branch
+The independent Git copy also contains .codex/agents/{name}.toml for all nine names, byte-for-byte verified against these templates. Use the branch files as the source for future changes and keep templates synchronized until in-place configuration is available. The root workspace still blocks .codex. CLI debug prompt inspection returned a permissions error. The nine completed generic assignments prove delegation only. Reloaded discovery and named invocation remain unverified.

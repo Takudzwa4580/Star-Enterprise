@@ -1,3 +1,8 @@
 # Verification
 Start from npm ci. Run npm run typecheck, npm run lint, npm run build, npm test and npm run test:e2e. Record exit codes and exact versions. Keep browser captures and raw logs under ignored artifacts/M00.1. Compare equal viewport, fixture, browser, motion and font states. Investigate console failures and pixel changes independently.
 Vitest should cover calculations and validation. Playwright should exercise navigation and transaction flows for both roles. Add emulated Rules and Functions checks in M00.3. Exercise simultaneous sales, stale carts, retries, approval replay, insufficient balances, mismatched currencies, cost history, losses, suspension and worker denials. Smoke coverage alone cannot establish business correctness.
+
+## Repeating visual checks
+Use a fresh local checkout at af88d52 (original Next 13 with local Inter and smoke tools). Run npm ci, npm run build and BASELINE=1 npm run test:e2e. Copy its artifacts/M00.1/baseline directory unchanged under the same path of the upgraded checkout. Use identical Chromium 1208 and OS. After npm ci and npm run build, run COMPARE_BASELINE=1 npm run test:e2e. Missing snapshots must fail. The default run captures without requiring reference images. Keep baseline and upgraded artifacts separate. Never substitute captures from the upgraded version for missing references.
+
+Each width covers Overview, Point of Sale, Products & Inventory, Creditors, Accounts, Approvals, Team, Settings and Worker POS, Products, My requests and expense, product and stock forms. At 390px switch the demo role at 768px before returning to 390px. Inspect keyboard and focus order manually. Opening a form is not transaction validation. No browser scenario is an authorization test.

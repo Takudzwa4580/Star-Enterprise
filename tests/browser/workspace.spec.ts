@@ -26,7 +26,10 @@ for (const width of [1440, 1024, 768, 390]) {
       await page.evaluate(() => document.fonts.ready.then(() => true));
       await expect(page.getByText('Previewing the worker workspace')).toHaveCount(0);
       await page.waitForTimeout(1800); // Allow Recharts' initial animation to settle.
-      await page.screenshot({ path: `artifacts/M00.1/${phase}/${width}/${id}.png`, fullPage: true, animations: 'disabled' });
+      const image = await page.screenshot({ path: `artifacts/M00.1/${phase}/${width}/${id}.png`, fullPage: true, animations: 'disabled' });
+      if (phase === 'upgraded' && process.env.COMPARE_BASELINE === '1') {
+        expect.soft(image).toMatchSnapshot([String(width), id + '.png'], { maxDiffPixels: 0 });
+      }
       expect.soft(await page.evaluate(() => document.documentElement.scrollWidth), id).toBeLessThanOrEqual(width);
     };
     for (const [name, heading] of owner) {
@@ -39,6 +42,9 @@ for (const width of [1440, 1024, 768, 390]) {
     await page.setViewportSize(size);
     await expect(page.locator('nav button')).toHaveCount(2);
     await capture('worker-pos', 'Current sale');
+    await page.reload();
+    await expect(page.locator('nav button')).toHaveCount(2);
+    await expect(page.getByRole('heading', { name: 'Current sale' })).toBeVisible();
     await button('Record expense').click();
     await capture('worker-expense', 'Record expense');
     await button('Cancel').click();
