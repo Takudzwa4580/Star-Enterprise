@@ -22,14 +22,14 @@ export function account(value: unknown): Account {
 }
 const accountRef = (id: Account) => db.collection('financialAccounts').doc(id);
 const rateRef = db.doc('exchangeRates/current');
-function checkDate(value: unknown) {
+export function calendarDate(value: unknown, message: string) {
   const date = str(value, 10);
   if (
     !/^\d{4}-\d\d-\d\d$/.test(date) ||
     !Number.isFinite(Date.parse(date)) ||
     new Date(date).toISOString().slice(0, 10) !== date
   )
-    err('invalid-argument', 'Invalid due date');
+    err('invalid-argument', message);
   return date;
 }
 
@@ -40,7 +40,7 @@ export function settlementInput(data: Data, status: unknown) {
     return { paymentStatus: status, accountId: account(data.accountId) } as const;
   }
   if (status !== 'unpaid' || data.accountId !== undefined) err('invalid-argument', 'Invalid credit purchase');
-  const dueDate = data.dueDate == null ? null : checkDate(data.dueDate);
+  const dueDate = data.dueDate == null ? null : calendarDate(data.dueDate, 'Invalid due date');
   if (dueDate && typeof data.purchaseDate === 'string' && dueDate < data.purchaseDate)
     err('invalid-argument', 'Due date precedes purchase');
   return {
@@ -152,6 +152,20 @@ export async function creditSale(
 ) {
   const before = await balance(tx, id);
   return post(tx, id, before, 'CREDIT', 'POS_SALE', amount, fx, uid, saleId);
+}
+
+// Final read in an expense or repayment transaction.
+export async function debit(
+  tx: Transaction,
+  id: Account,
+  type: 'OPERATING_EXPENSE' | 'CREDITOR_REPAYMENT',
+  amount: Money,
+  fx: Awaited<ReturnType<typeof convert>>,
+  uid: string,
+  referenceId: string,
+) {
+  const before = await balance(tx, id);
+  return post(tx, id, before, 'DEBIT', type, amount, fx, uid, referenceId);
 }
 
 export async function settle(

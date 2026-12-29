@@ -23,7 +23,7 @@ for (const data of [
     requestId: 'seed-' + accountId,
   })),
 ]) {
-  const result = await fetch('http://127.0.0.1:5001/demo-star-enterprise/us-central1/manageFinance', {
+  const result = await fetch('http://127.0.0.1:8787/manageFinance', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + idToken, 'Content-Type': 'application/json' },
     body: JSON.stringify({ data }),

@@ -27,6 +27,9 @@ type Proposal = {
     purchaseDate: string;
     paymentStatus: string;
     notes?: string;
+    description?: string;
+    amountMinor?: number;
+    expenseDate?: string;
   };
 };
 type Private = {
@@ -99,16 +102,33 @@ function Detail({
   }
   const p = r.payload;
   const stock = r.type === 'ADD_STOCK';
+  const expense = r.type === 'EXPENSE';
   if (!details) return <p>{details === null ? 'Review details unavailable.' : 'Loading details…'}</p>;
   return (
     <div className="space-y-3 border-t pt-3">
-      <p>
-        Quantity · {quantity(p.quantityMilli)} {unit || p.unit}
-      </p>
-      <p>
-        Buying price · {p.currency} {decimal(details.buyingMinor)} per unit
-      </p>
-      {stock ? (
+      {expense ? (
+        <>
+          <p>
+            Amount · {p.currency} {decimal(p.amountMinor ?? 0)}
+          </p>
+          <p>
+            Expense date · {p.expenseDate} · Paid from{' '}
+            {details.accountId === 'USD_CASH' ? 'USD Cash' : 'USD Online'}
+          </p>
+          {p.notes && <p>{p.notes}</p>}
+          {r.status === 'APPROVED' && <Badge tone="green">Payment posted</Badge>}
+        </>
+      ) : (
+        <>
+          <p>
+            Quantity · {quantity(p.quantityMilli)} {unit || p.unit}
+          </p>
+          <p>
+            Buying price · {p.currency} {decimal(details.buyingMinor)} per unit
+          </p>
+        </>
+      )}
+      {expense ? null : stock ? (
         <>
           <p>
             Purchase date · {p.purchaseDate} ·{' '}
@@ -257,8 +277,9 @@ export default function Approvals({
               }}
             >
               <strong className="text-[#174A24]">
-                {r.type === 'NEW_PRODUCT' ? 'New product' : 'Add stock'} ·{' '}
-                {r.payload.name || (product ? product.name + ' · ' + product.sku : r.payload.productId)}
+                {r.type === 'NEW_PRODUCT' ? 'New product' : r.type === 'EXPENSE' ? 'Expense' : 'Add stock'} ·{' '}
+                {r.payload.description ||
+                  r.payload.name || (product ? product.name + ' · ' + product.sku : r.payload.productId)}
               </strong>
               <span className="mt-1 block text-[#56625a]">
                 {name || r.submittedByUid} · {r.createdAt.toDate().toLocaleString()}

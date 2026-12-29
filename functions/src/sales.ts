@@ -3,14 +3,8 @@ import { onCall } from 'firebase-functions/v2/https';
 import { db } from './firebase';
 import { account, creditSale, exchange, readRate } from './finance';
 import { carryingUsd, roundedRatio, totalMinor } from './products';
-import { authorize, documentId, err, hash, int, object, scope, scoped, str } from './trusted';
+import { authorize, documentId, err, fields, hash, int, object, scope, scoped, str } from './trusted';
 
-function fields(value: unknown, allowed: string[]) {
-  const data = object(value);
-  if (Object.keys(data).some((key) => !allowed.includes(key)))
-    err('invalid-argument', 'Unexpected checkout field.');
-  return data;
-}
 function currency(value: unknown): 'USD' | 'ZiG' {
   if (value !== 'USD' && value !== 'ZiG') err('invalid-argument', 'Select USD or ZiG.');
   return value;

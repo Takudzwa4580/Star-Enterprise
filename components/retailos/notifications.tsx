@@ -100,7 +100,11 @@ export default function Notifications({ uid, navigate }: { uid: string; navigate
                         navigate(n.requestId);
                       }}
                     >
-                      {n.requestType === 'NEW_PRODUCT' ? 'New product' : 'Stock addition'} ·{' '}
+                      {n.requestType === 'NEW_PRODUCT'
+                        ? 'New product'
+                        : n.requestType === 'EXPENSE'
+                          ? 'Expense'
+                          : 'Stock addition'} ·{' '}
                       {n.type === 'REQUEST_SUBMITTED'
                         ? 'Submitted'
                         : n.type === 'REQUEST_APPROVED'

@@ -31,12 +31,16 @@ service cloud.firestore {
       allow read: if active() && scoped(resource.data)
         && (owner() || resource.data.actorUid == request.auth.uid);
     }
+    // Receipt heading only. Cashiers need it to print. Hold nothing confidential here.
+    match /settings/business {
+      allow get: if active() && (resource == null || scoped(resource.data));
+    }
     // No client writes. Keep the owner allowlist disjoint from the matches above.
     match /{collection}/{id} {
       allow read: if collection in ['approvalDetails','businesses','branches','productFinancials','stockMovements',
         'stockPurchases','saleFinancials','expenses','financialAccounts','financialTransactions',
         'creditors','creditorRepayments','cashierShifts','auditLogs','settings','exchangeRates']
-        && owner() && scoped(resource.data);
+        && owner() && (resource == null || scoped(resource.data)); // An owner may await a first record.
     }
   }
 }

@@ -70,3 +70,7 @@ playwright/.auth/
 firebase-export-*/
 .secret.local
 /functions/lib/
+
+# Credentials
+*service-account*.json
+firebase-key*.json

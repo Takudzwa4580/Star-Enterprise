@@ -16,11 +16,16 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { UserProfile } from '@/functions/src/contracts';
-import { Button, Card, PageHeader, cn } from './controls';
+import { Button, PageHeader, cn } from './controls';
 import Notifications from './notifications';
 import Approvals from './approvals';
 import Products from './products';
 import Team from './team';
+import Accounts from './accounts';
+import Creditors from './creditors';
+import Overview from './overview';
+import Pos from './pos';
+import Settings from './settings';
 import { collection, onSnapshot, query, where, orderBy } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 
@@ -267,6 +272,7 @@ export default function Workspace({ profile, logout }: { profile: UserProfile; l
     );
   }, [owner, profile.uid]);
 
+  const pending = (requests ?? []).filter((r) => r.status === 'PENDING').length;
   return (
     <div
       className="flex min-h-screen bg-[#fafbf9] text-[#172019]"
@@ -280,7 +286,7 @@ export default function Workspace({ profile, logout }: { profile: UserProfile; l
         active={active}
         collapsed={collapsed && !mobile}
         mobileOpen={mobile}
-        pendingCount={(requests ?? []).filter((r) => r.status === 'PENDING').length}
+        pendingCount={pending}
         onToggle={() => setCollapsed(!collapsed)}
         onNavigate={(view) => {
           setTarget(undefined);
@@ -317,6 +323,10 @@ export default function Workspace({ profile, logout }: { profile: UserProfile; l
         </header>
         <main className="flex-1 p-4 lg:p-6">
           <PageHeader meta={viewMeta[active]} />
+          {/* Stay mounted so changing screens never loses a cart or held sale. */}
+          <div hidden={active !== 'pos'}>
+            <Pos uid={profile.uid} owner={owner} />
+          </div>
           {active === 'products' ? (
             <Products
               key={target?.key}
@@ -328,8 +338,14 @@ export default function Workspace({ profile, logout }: { profile: UserProfile; l
             <Approvals key={target?.key} requests={requests} target={target?.id} />
           ) : owner && active === 'team' ? (
             <Team />
+          ) : active === 'pos' || !owner ? null : active === 'creditors' ? (
+            <Creditors />
+          ) : active === 'accounts' ? (
+            <Accounts />
+          ) : active === 'settings' ? (
+            <Settings />
           ) : (
-            <Card className="p-6 text-xs text-[#56625a]">This section is currently unavailable.</Card>
+            <Overview pending={pending} go={setActive} />
           )}
         </main>
       </div>

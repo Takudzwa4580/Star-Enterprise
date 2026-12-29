@@ -9,7 +9,7 @@ import {
   signOut,
 } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { auth, db } from '@/lib/firebase';
+import { apiUrl, auth, db } from '@/lib/firebase';
 import type { UserProfile } from '@/functions/src/contracts';
 import { Button, Card, FieldLabel } from './controls';
 import Workspace from './workspace';
@@ -116,6 +116,13 @@ function Login({ notice }: { notice: string }) {
 export default function Session() {
   const [profile, setProfile] = useState<UserProfile | null | undefined>();
   const [notice, setNotice] = useState('');
+  useEffect(() => {
+    // Free hosting sleeps when idle. Wake it with the page and keep it awake while open.
+    const wake = () => void fetch(apiUrl + '/health').catch(() => undefined);
+    wake();
+    const timer = window.setInterval(wake, 10 * 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   useEffect(() => {
     let stopProfile: (() => void) | undefined;
     try { window.localStorage.removeItem("star-enterprise-demo"); } catch { /* Storage disabled */ }

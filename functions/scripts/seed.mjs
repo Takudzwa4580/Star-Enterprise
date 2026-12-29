@@ -35,10 +35,10 @@ write('productFinancials/rice',{productId:'rice',currency:'USD',quantityMilli:50
 write('stockMovements/opening-rice',{movementId:'opening-rice',productId:'rice',type:'OPENING',quantityBeforeMilli:0,quantityDeltaMilli:5000,quantityAfterMilli:5000,actorUid:'owner'})
 write('stockPurchases/opening-rice',{purchaseId:'opening-rice',productId:'rice',quantityMilli:5000,unitCost:{currency:'USD',minor:200},totalCost:{currency:'USD',minor:1000},purchaseDate:'2026-12-29',paymentStatus:'OPENING',submittedByUid:'owner'})
 for(const key of ['saleFinancials','creditors','expenses','auditLogs','stockPurchases']){
-  write(key+'/private',{fixture:true})
+  write(key+'/private',{fixture:true,createdAt:new Date(0)}) // Outside every report period
 }
 for(const actorUid of ['worker1','worker2']){
-  write('sales/'+actorUid,{actorUid,fixture:true})
+  write('sales/'+actorUid,{actorUid,fixture:true,createdAt:new Date(0)})
   write('approvalRequests/'+actorUid,{actorUid,submittedByUid:actorUid,fixture:true})
   write('notifications/'+actorUid,{recipientUid:actorUid,kind:'FIXTURE',readAt:null})
 }

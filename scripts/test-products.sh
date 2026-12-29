@@ -5,4 +5,4 @@ if [ -x /opt/homebrew/opt/openjdk@25/bin/java ]; then
 fi
 npm --prefix functions run build
 exec node_modules/.bin/firebase emulators:exec --project demo-star-enterprise \
-  --only auth,firestore,functions 'npm run seed && node --test scripts/products.test.mjs'
+  --only auth,firestore 'sh scripts/with-api.sh "npm run seed && node --test scripts/products.test.mjs"'

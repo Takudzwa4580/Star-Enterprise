@@ -3,7 +3,7 @@ import {after} from 'node:test'
 import {createRequire} from 'node:module'
 import {initializeApp, deleteApp} from 'firebase/app'
 import {getAuth, connectAuthEmulator, signInWithEmailAndPassword} from 'firebase/auth'
-import {getFunctions, connectFunctionsEmulator, httpsCallable} from 'firebase/functions'
+import {getFunctions, httpsCallable} from 'firebase/functions'
 import {getFirestore, connectFirestoreEmulator, doc, getDocFromServer, updateDoc} from 'firebase/firestore'
 
 const projectId = 'demo-star-enterprise'
@@ -24,10 +24,9 @@ export async function client(uid) {
   const app = initializeApp({projectId, apiKey: 'local-only'}, uid)
   apps.push(app)
   const auth = getAuth(app)
-  const api = getFunctions(app)
+  const api = getFunctions(app, 'http://127.0.0.1:8787')
   const store = getFirestore(app)
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', {disableWarnings:true})
-  connectFunctionsEmulator(api, '127.0.0.1', 5001)
   connectFirestoreEmulator(store, '127.0.0.1', 8080)
   if (uid !== 'guest') {
     await signInWithEmailAndPassword(auth, uid+'@example.test', 'Demo-only-937!')

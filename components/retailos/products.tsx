@@ -540,9 +540,17 @@ export default function Products({
                           id={'mine-' + r.id}
                           className={target === r.id ? 'rounded-lg bg-[#e9f6e7] p-2' : 'border-t pt-2'}
                         >
-                          {r.type === 'NEW_PRODUCT' ? 'New product' : 'Add stock'} ·{' '}
-                          {p.name || rows?.find((i) => i.id === p.productId)?.name || p.productId} ·{' '}
-                          {quantity(Number(p.quantityMilli))}{' '}
+                          {r.type === 'EXPENSE' ? (
+                            <>
+                              Expense · {p.description} · {p.currency} {decimal(p.amountMinor)}{' '}
+                            </>
+                          ) : (
+                            <>
+                              {r.type === 'NEW_PRODUCT' ? 'New product' : 'Add stock'} ·{' '}
+                              {p.name || rows?.find((i) => i.id === p.productId)?.name || p.productId} ·{' '}
+                              {quantity(Number(p.quantityMilli))}{' '}
+                            </>
+                          )}
                           <Badge
                             tone={
                               r.status === 'APPROVED' ? 'green' : r.status === 'REJECTED' ? 'red' : 'orange'

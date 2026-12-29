@@ -19,6 +19,13 @@ export function object(value: unknown): Obj {
   return value as Obj;
 }
 
+export function fields(value: unknown, allowed?: string[]): Obj {
+  const data = object(value);
+  if (allowed && Object.keys(data).some((key) => !allowed.includes(key)))
+    err('invalid-argument', 'Unexpected field');
+  return data;
+}
+
 export function int(v: unknown, min = 0): number {
   if (!Number.isSafeInteger(v) || Number(v) < min) err('invalid-argument', 'Invalid amount or quantity');
   return Number(v);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {initializeApp,deleteApp} from 'firebase/app'
 import {connectAuthEmulator,getAuth,signInWithEmailAndPassword,signOut} from 'firebase/auth'
-import {connectFunctionsEmulator,getFunctions,httpsCallable} from 'firebase/functions'
+import {getFunctions,httpsCallable} from 'firebase/functions'
 import {connectFirestoreEmulator,getFirestore,doc,getDocFromServer,setDoc,updateDoc,getDocsFromServer,collection} from 'firebase/firestore'
 
 const projectId='demo-star-enterprise'
@@ -11,10 +11,9 @@ const apps=[]
 async function client(uid) {
   const app=initializeApp({projectId,apiKey:'local-only'},uid)
   apps.push(app)
-  const db=getFirestore(app), auth=getAuth(app), api=getFunctions(app)
+  const db=getFirestore(app), auth=getAuth(app), api=getFunctions(app,'http://127.0.0.1:8787')
   connectFirestoreEmulator(db,'127.0.0.1',8080)
   connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true})
-  connectFunctionsEmulator(api,'127.0.0.1',5001)
   if(uid!=='guest') {
     const result=await signInWithEmailAndPassword(auth,uid+'@example.test','Demo-only-937!')
     assert.equal(result.user.uid,uid)

@@ -1,15 +1,10 @@
 import { FieldValue, type Transaction } from 'firebase-admin/firestore';
 import { onCall } from 'firebase-functions/v2/https';
 import { convert } from './finance';
+import { expenseInput, postExpense } from './operations';
 import { db } from './firebase';
 import { activeProduct, create, newProduct, postStock, stockInput, totalMinor } from './products';
-import { authorize, documentId, err, hash, object, scope, scoped, str } from './trusted';
-
-function fields(value: unknown, allowed: string[]) {
-  const data = object(value);
-  if (Object.keys(data).some((key) => !allowed.includes(key))) err('invalid-argument', 'Unexpected field');
-  return data;
-}
+import { authorize, documentId, err, fields, hash, object, scope, scoped, str } from './trusted';
 
 function proposal(type: unknown, value: unknown) {
   if (type === 'NEW_PRODUCT') {
@@ -46,6 +41,7 @@ function proposal(type: unknown, value: unknown) {
     const notes = data.notes === undefined || data.notes === '' ? '' : str(data.notes, 500);
     return { type, payload: { ...stockInput(data), notes } } as const;
   }
+  if (type === 'EXPENSE') return { type, payload: expenseInput(value) } as const;
   err('invalid-argument', 'Unsupported proposal');
 }
 
@@ -91,12 +87,11 @@ export const submitProductRequest = onCall(async (req) => {
       if (p.sellingPrice.currency !== command.payload.currency)
         err('failed-precondition', 'Currency mismatch');
     }
-    if (command.payload.currency === 'ZiG' && command.payload.quantityMilli) {
-      await convert(tx, {
-        currency: 'ZiG',
-        minor: totalMinor(command.payload.buyingMinor, command.payload.quantityMilli),
-      });
-    }
+    const cost =
+      command.type === 'EXPENSE'
+        ? command.payload.amountMinor
+        : totalMinor(command.payload.buyingMinor, command.payload.quantityMilli);
+    if (command.payload.currency === 'ZiG' && cost) await convert(tx, { currency: 'ZiG', minor: cost });
     const owners = await tx.get(
       db
         .collection('users')
@@ -109,9 +104,12 @@ export const submitProductRequest = onCall(async (req) => {
     if (!recipients.length) err('failed-precondition', 'No active reviewer');
 
     const at = FieldValue.serverTimestamp();
-    const { buyingMinor, ...payload } = command.payload;
+    const payload: Record<string, unknown> = { ...command.payload };
+    const buyingMinor = command.type === 'EXPENSE' ? null : command.payload.buyingMinor;
+    delete payload.buyingMinor;
     const accountId =
-      command.type === 'ADD_STOCK' && command.payload.paymentStatus === 'paid'
+      command.type === 'EXPENSE' ||
+      (command.type === 'ADD_STOCK' && command.payload.paymentStatus === 'paid')
         ? command.payload.accountId
         : null;
     Reflect.deleteProperty(payload, 'accountId');
@@ -167,7 +165,7 @@ export const reviewApproval = onCall(async (req) => {
       !scoped(r) ||
       !scoped(d) ||
       r.id !== id ||
-      (r.type !== 'NEW_PRODUCT' && r.type !== 'ADD_STOCK')
+      !['NEW_PRODUCT', 'ADD_STOCK', 'EXPENSE'].includes(r.type)
     )
       err('failed-precondition', 'Request unavailable');
     const status = action === 'approve' ? 'APPROVED' : 'REJECTED';
@@ -194,10 +192,12 @@ export const reviewApproval = onCall(async (req) => {
         ...object(r.payload),
         ...d.creditor,
         ...(d.accountId ? { accountId: d.accountId } : {}),
-        buyingMinor: d.buyingMinor,
+        ...(r.type === 'EXPENSE' ? {} : { buyingMinor: d.buyingMinor }),
       });
       if (command.type === 'NEW_PRODUCT') {
         productId = await create(tx, command.payload, submitter, uid, id);
+      } else if (command.type === 'EXPENSE') {
+        await postExpense(tx, command.payload, uid, submitter, id);
       } else {
         productId = command.payload.productId;
         const current = await activeProduct(tx, productId);

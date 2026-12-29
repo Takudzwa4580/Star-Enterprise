@@ -168,3 +168,4 @@ export const manageWorker = onCall(async request => {
 });
 export { manageFinance } from './finance';
 export { completeSale, getCheckoutRate } from './sales';
+export { recordExpense, manageCreditor, updateSettings, getReport } from './operations';
