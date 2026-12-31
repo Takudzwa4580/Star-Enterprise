@@ -8,7 +8,7 @@ import { businessDay } from './money';
 // Current state in full, plus one month of history, so a copy never uses up the free daily reads.
 const current = ['products', 'productFinancials', 'financialAccounts', 'creditors', 'users'];
 const history = [
-  'sales', 'refunds', 'stockAdjustments', 'stockPurchases', 'creditorRepayments', 'financialTransactions',
+  'sales', 'refunds', 'stockAdjustments', 'tillCounts', 'stockPurchases', 'creditorRepayments', 'financialTransactions',
 ];
 const plain = (_: string, value: unknown) => {
   const v = value as { seconds?: number; nanoseconds?: number } | null;

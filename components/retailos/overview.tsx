@@ -5,6 +5,7 @@ import { Failure, Stat } from './fields';
 import { businessDay, money } from './money';
 import { quantity, useRecords } from './products';
 import { useReport } from './report';
+import { tillResult } from './till';
 
 type Item = Product & { id: string; unit: string; minimumStockMilli: number };
 type Go = (view: 'pos' | 'products' | 'accounts' | 'approvals' | 'creditors' | 'settings') => void;
@@ -61,7 +62,7 @@ export default function Overview({ pending, unposted, go }: { pending: number; u
         <Stat label="Revenue" value={r ? money(r.revenueMinor) : '—'} detail={r ? `${r.salesCount} sales` : 'Loading'} />
         <Stat label="Gross profit" value={r ? money(r.grossProfitMinor) : '—'} detail="Revenue less cost of goods" alert={!!r && r.grossProfitMinor < 0} />
         <Stat label="Expenses" value={r ? money(r.expensesMinor) : '—'} detail="Approved today" />
-        <Stat label="Net operating profit" value={r ? money(r.netProfitMinor) : '—'} detail={r?.stockLossMinor ? 'Less expenses and stock losses' : 'Gross profit less expenses'} alert={!!r && r.netProfitMinor < 0} />
+        <Stat label="Net operating profit" value={r ? money(r.netProfitMinor) : '—'} detail={'Gross profit less expenses' + (r?.stockLossMinor || r?.till.differenceMinor ? ', after stock and till differences' : '')} alert={!!r && r.netProfitMinor < 0} />
       </div>
       <div className="grid gap-3 lg:grid-cols-2">
         <Card title="Stock needing attention" action={<Button variant="ghost" onClick={() => go('products')}>View products</Button>}>
@@ -77,6 +78,7 @@ export default function Overview({ pending, unposted, go }: { pending: number; u
         <Card title="Needs a decision">
           <button className="flex w-full justify-between border-b px-4 py-3 text-left" onClick={() => go('approvals')}><span>Requests awaiting approval</span><strong>{pending}</strong></button>
           <button className="flex w-full justify-between border-b px-4 py-3 text-left" onClick={() => go('creditors')}><span>Overdue creditors</span><strong>{due}</strong></button>
+          <button className="flex w-full justify-between border-b px-4 py-3 text-left" onClick={() => go('accounts')}><span>Till count today</span><strong>{!r ? '—' : r.till.count ? tillResult(r.till.differenceMinor) : 'Not done'}</strong></button>
           <button className="flex w-full justify-between px-4 py-3 text-left" onClick={() => go('accounts')}><span>Money in both accounts</span><strong>{accounts ? money(open.reduce((n, a) => n + a.balanceMinor, 0)) : '—'}</strong></button>
         </Card>
       </div>

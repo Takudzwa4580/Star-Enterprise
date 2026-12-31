@@ -1,8 +1,9 @@
-// Owner corrections. Both add new history and leave the original records unchanged.
+// Owner corrections. All add new history and leave the original records unchanged.
 import { collection, doc, type DocumentData } from 'firebase/firestore';
-import { fields, documentId, err, int, ownerCommand, read, scope, scoped, str, time, type Context } from './core';
-import { account, convert, debit } from './finance';
+import { fields, documentId, err, int, optional, ownerCommand, read, scope, scoped, str, time, type Context } from './core';
+import { account, balance, convert, debit, post } from './finance';
 import { exchange, MAX_LINES, roundedRatio } from './money';
+import { postSales } from './posting';
 import { carryingUsd } from './products';
 
 /** Rounded share of a value: value × part ÷ whole. */
@@ -202,3 +203,52 @@ export const refundSale = (ctx: Context, input: unknown) =>
     });
     return { saleId, amount };
   });
+
+/**
+ * Sets USD Cash to the money really in the till. A shortage is a loss, extra money a gain.
+ * Counting again corrects a mistake, because each count is compared with the balance the last one left.
+ */
+export async function countTill(ctx: Context, input: unknown) {
+  // Cash from a waiting sale is in the till but not in the balance, so it would look like extra money.
+  const { waiting } = await postSales(ctx);
+  if (waiting) err('failed-precondition', 'Some sales are not in the accounts yet. Set both opening balances, then try again.');
+  return ownerCommand(ctx, 'till', input, async (tx, data, uid, key) => {
+    fields(data, ['usdMinor', 'zigMinor', 'notes']);
+    const usdMinor = int(data.usdMinor);
+    const zigMinor = int(data.zigMinor);
+    const notes = optional(data.notes, 200);
+    const expectedMinor = await balance(ctx, tx, 'USD_CASH');
+    const zig = zigMinor ? await convert(ctx, tx, { currency: 'ZiG', minor: zigMinor }) : null;
+    const countedMinor = int(usdMinor + (zig?.usdMinor ?? 0));
+    const differenceMinor = countedMinor - expectedMinor;
+    const size = Math.abs(differenceMinor);
+    const transactionId = size
+      ? post(ctx, tx, {
+          id: 'USD_CASH',
+          before: expectedMinor,
+          direction: differenceMinor > 0 ? 'CREDIT' : 'DEBIT',
+          type: 'TILL_DIFFERENCE',
+          amount: { currency: 'USD', minor: size },
+          fx: { usdMinor: size, rate: null },
+          actorUid: uid,
+          referenceId: key,
+        })
+      : null;
+    tx.set(doc(ctx.db, 'tillCounts', key), {
+      ...scope,
+      id: key,
+      accountId: 'USD_CASH',
+      usdMinor,
+      zigMinor,
+      rate: zig?.rate ?? null,
+      expectedMinor,
+      countedMinor,
+      differenceMinor,
+      notes,
+      transactionId,
+      actorUid: uid,
+      createdAt: time(),
+    });
+    return { expectedMinor, countedMinor, differenceMinor };
+  });
+}

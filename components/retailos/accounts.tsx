@@ -11,10 +11,12 @@ import { accountOptions, Failure, Input, Select, Stat } from './fields';
 import { accountName, businessDay, money, parseAmount } from './money';
 import { quantity, useRecords } from './products';
 import { useReport, type Report } from './report';
+import TillForm, { tillResult } from './till';
 
 type Account = { id: string; accountId: 'USD_CASH' | 'USD_ONLINE'; balanceMinor: number; opened: boolean };
 type Entry = { id: string; accountId: string; direction: string; type: string; amount: Money; usdMinor: number; balanceAfterMinor: number; createdAt: Timestamp };
 type Expense = { id: string; description: string; notes: string; amount: Money; usdMinor: number; accountId: string; expenseDate: string };
+type TillCount = { id: string; usdMinor: number; zigMinor: number; countedMinor: number; expectedMinor: number; differenceMinor: number; notes: string; createdAt: Timestamp };
 const labels: Record<string, string> = {
   OPENING_BALANCE: 'Opening balance',
   POS_SALE: 'Sale',
@@ -23,6 +25,7 @@ const labels: Record<string, string> = {
   OPERATING_EXPENSE: 'Expense',
   CREDITOR_REPAYMENT: 'Creditor repayment',
   INTERNAL_TRANSFER: 'Transfer',
+  TILL_DIFFERENCE: 'Till difference',
 };
 
 function useLatest<T>(name: string, field: string) {
@@ -100,14 +103,15 @@ function exportCsv(r: Report) {
     ['Gross profit USD', usd(r.grossProfitMinor)],
     ['Expenses USD', usd(r.expensesMinor)],
     ['Stock count losses USD', usd(r.stockLossMinor)],
+    ['Till differences USD', usd(r.till.differenceMinor)],
     ['Net operating profit USD', usd(r.netProfitMinor)],
     ['Stock bought, paid USD', usd(r.purchases.paidMinor)],
     ['Stock bought, credit USD', usd(r.purchases.creditMinor)],
     ['Creditor repayments USD', usd(r.repaymentsMinor)],
     ['Exchange difference on debts USD', usd(r.exchangeGainMinor)],
     [],
-    ['Date', 'Revenue', 'Cost of goods', 'Expenses', 'Stock losses', 'Net profit'],
-    ...r.daily.map((d) => [d.date, usd(d.revenueMinor), usd(d.cogsMinor), usd(d.expensesMinor), usd(d.stockLossMinor), usd(d.netProfitMinor)]),
+    ['Date', 'Revenue', 'Cost of goods', 'Expenses', 'Stock losses', 'Till difference', 'Net profit'],
+    ...r.daily.map((d) => [d.date, usd(d.revenueMinor), usd(d.cogsMinor), usd(d.expensesMinor), usd(d.stockLossMinor), usd(d.tillDifferenceMinor), usd(d.netProfitMinor)]),
     [],
     ['Product', 'Quantity', 'Unit', 'USD sales', 'ZiG sales'],
     ...r.products.map((p) => [p.name, p.quantityMilli / 1000, p.unit, usd(p.usd), usd(p.zig)]),
@@ -123,19 +127,21 @@ function exportCsv(r: Report) {
   URL.revokeObjectURL(url);
 }
 
-const tabs = ['Reports', 'Transactions', 'Expenses'] as const;
+const tabs = ['Reports', 'Transactions', 'Expenses', 'Till counts'] as const;
 export default function Accounts() {
   const accounts = useRecords<Account>('financialAccounts');
   const entries = useLatest<Entry>('financialTransactions', 'createdAt');
   const expenses = useLatest<Expense>('expenses', 'expenseDate');
+  const counts = useLatest<TillCount>('tillCounts', 'createdAt');
   const setup = useCommand('manageFinance');
   const [tab, setTab] = useState<(typeof tabs)[number]>('Reports');
   const [from, setFrom] = useState(businessDay(-6));
   const [to, setTo] = useState(businessDay());
-  const [view, setView] = useState<'transfer' | 'expense'>();
+  const [view, setView] = useState<'transfer' | 'expense' | 'till'>();
   const [message, setMessage] = useState('');
   const { report: r, error, loading, refresh } = useReport(from, to);
   const balances = (accounts ?? []).filter((a) => a.accountId);
+  const cash = balances.find((a) => a.accountId === 'USD_CASH');
   function close(m: string) {
     setView(undefined);
     setMessage(m);
@@ -146,6 +152,7 @@ export default function Accounts() {
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="secondary" onClick={() => setView('expense')}>Record expense</Button>
         <Button variant="secondary" disabled={balances.filter((a) => a.opened).length < 2} onClick={() => setView('transfer')}>Transfer</Button>
+        <Button disabled={balances.filter((a) => a.opened).length < 2} onClick={() => setView('till')}>Count till</Button>
       </div>
       {message && <p role="status" className="text-[#174A24]">{message}</p>}
       {accounts === null ? <p role="alert">Accounts unavailable.</p> : accounts && balances.length < 2 && (
@@ -188,10 +195,11 @@ export default function Accounts() {
                 <Stat label="Cost of goods sold" value={money(r.cogsMinor)} detail="At historical cost" />
                 <Stat label="Gross profit" value={money(r.grossProfitMinor)} detail="Revenue less cost of goods" alert={r.grossProfitMinor < 0} />
                 <Stat label="Expenses" value={money(r.expensesMinor)} detail="Approved expenses" />
-                <Stat label="Net operating profit" value={money(r.netProfitMinor)} detail={r.stockLossMinor ? 'Gross profit less expenses and stock losses' : 'Gross profit less expenses'} alert={r.netProfitMinor < 0} />
+                <Stat label="Net operating profit" value={money(r.netProfitMinor)} detail={'Gross profit less expenses' + (r.stockLossMinor || r.till.differenceMinor ? ', after stock and till differences' : '')} alert={r.netProfitMinor < 0} />
                 <Stat label="Stock purchases" value={money(r.purchases.paidMinor + r.purchases.creditMinor)} detail={`${money(r.purchases.creditMinor)} on credit. Not an expense`} />
                 <Stat label="Creditor repayments" value={money(r.repaymentsMinor)} detail="Not an expense" />
                 {!!r.stockLossMinor && <Stat label="Stock count losses" value={money(r.stockLossMinor)} detail="Missing stock less extra stock found" alert={r.stockLossMinor > 0} />}
+                {!!r.till.count && <Stat label="Till differences" value={money(r.till.differenceMinor)} detail={`${r.till.count} till ${r.till.count === 1 ? 'count' : 'counts'}. Below zero means money is missing`} alert={r.till.differenceMinor < 0} />}
                 <Stat label="Exchange difference" value={money(r.exchangeGainMinor)} detail="On ZiG debts, outside operating profit" alert={r.exchangeGainMinor < 0} />
               </div>
               {!!r.waiting && <p role="alert">Some sales are not in this report yet. Set both opening balances to add them.</p>}
@@ -264,6 +272,25 @@ export default function Accounts() {
           ))}
         </Card>
       )}
+      {tab === 'Till counts' && (
+        <Card>
+          <p className="border-b p-3 text-[#667069]">Latest 100 till counts</p>
+          {!counts ? <p className="p-4">{counts === null ? 'Till counts unavailable.' : 'Loading…'}</p> : !counts.length ? <p className="p-4">No till counts yet. Count the cash at the end of each day.</p> : counts.map((c) => (
+            <p key={c.id} className="flex justify-between gap-3 border-b px-4 py-2 last:border-0">
+              <span>
+                <Badge tone={c.differenceMinor < 0 ? 'red' : c.differenceMinor ? 'orange' : 'green'}>{tillResult(c.differenceMinor)}</Badge>
+                <span className="block text-[#667069]">{c.createdAt?.toDate().toLocaleString()} {c.notes && '· ' + c.notes}</span>
+              </span>
+              <span className="shrink-0 text-right tabular-nums">
+                {money(c.countedMinor)}
+                {!!c.zigMinor && <span className="block text-[#667069]">{money(c.usdMinor)} + {money(c.zigMinor, 'ZiG')}</span>}
+                <span className="block text-[#667069]">Expected {money(c.expectedMinor)}</span>
+              </span>
+            </p>
+          ))}
+        </Card>
+      )}
+      {view === 'till' && cash && <TillForm expectedMinor={cash.balanceMinor} close={close} />}
       {view === 'expense' && <ExpenseForm owner close={close} />}
       {view === 'transfer' && <Transfer close={close} />}
     </section>

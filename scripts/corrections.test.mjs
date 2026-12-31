@@ -133,9 +133,60 @@ test('invalid, excessive, unaffordable and unauthorized corrections change nothi
   assert.deepEqual([await stock(item.productId),await balance()],before)
 })
 
+const till = (usdMinor,changes={},c) => send('countTill',{usdMinor,zigMinor:0,notes:'',...changes},c)
+
+test('a till count corrects the balance once and changes profit by the difference',async () => {
+  const before = await report(), expected = await balance()
+  const data = {requestId:randomUUID(),usdMinor:expected-500,zigMinor:0,notes:'Night count'}
+  const [a,b] = await Promise.all([owner.call('countTill',data),owner.call('countTill',data)])
+  assert.deepEqual(a,b)
+  assert.deepEqual(a,{expectedMinor:expected,countedMinor:expected-500,differenceMinor:-500})
+  assert.equal(await balance(),expected-500)
+  let r = await report()
+  assert.equal(r.netProfitMinor-before.netProfitMinor,-500)
+  assert.equal(r.revenueMinor,before.revenueMinor)
+  assert.deepEqual(r.till,{count:before.till.count+1,differenceMinor:before.till.differenceMinor-500})
+  // Counting again undoes a mistake, and a matching count writes no ledger entry.
+  assert.equal((await till(expected)).differenceMinor,500)
+  assert.equal((await till(expected)).differenceMinor,0)
+  r = await report()
+  assert.equal(r.netProfitMinor,before.netProfitMinor)
+  assert.equal(r.till.count,before.till.count+3)
+  const entries = (await rows('financialTransactions','type','TILL_DIFFERENCE')).map(e=>[e.direction,e.usdMinor,e.accountId])
+  assert.deepEqual(entries.sort(),[['CREDIT',500,'USD_CASH'],['DEBIT',500,'USD_CASH']])
+})
+
+test('a till count enters waiting sales first and values ZiG cash at the current rate',async () => {
+  await send('manageFinance',{action:'setRate',zigPerUsd:'25'})
+  const start = await balance(), item = await product()
+  await sell([item])
+  const result = await till(start,{zigMinor:8750})
+  assert.deepEqual(result,{expectedMinor:start+350,countedMinor:start+350,differenceMinor:0})
+  // Refused while receipts cannot be entered, because their cash would look like extra money.
+  const online = db.doc('financialAccounts/USD_ONLINE')
+  await online.update({opened:false})
+  try {
+    await sell([item])
+    await fails(till(start))
+  } finally { await online.update({opened:true}) }
+  assert.equal((await till(start+700)).differenceMinor,0)
+})
+
+test('invalid and unauthorized till counts change nothing',async () => {
+  const before = await balance(), counts = (await db.collection('tillCounts').get()).size
+  for (const value of [-1,1.5,'5',null]) {
+    await fails(till(value),'invalid-argument')
+    await fails(till(100,{zigMinor:value}),'invalid-argument')
+  }
+  await fails(till(100,{expectedMinor:0}),'invalid-argument')
+  for (const c of [worker,guest]) await fails(till(1,{},c),'permission-denied')
+  assert.equal(await balance(),before)
+  assert.equal((await db.collection('tillCounts').get()).size,counts)
+})
+
 test('workers cannot see or write corrections and nobody can change them',async () => {
-  const [r] = await rows('refunds','full',true), [a] = await rows('stockAdjustments','reason','Damaged')
-  for (const path of ['refunds/'+r.id,'stockAdjustments/'+a.id]) {
+  const [r] = await rows('refunds','full',true), [a] = await rows('stockAdjustments','reason','Damaged'), [t] = await rows('tillCounts','notes','Night count')
+  for (const path of ['refunds/'+r.id,'stockAdjustments/'+a.id,'tillCounts/'+t.id]) {
     assert.ok(await owner.read(path))
     await denied(worker.read(path))
     for (const c of [worker,owner]) {

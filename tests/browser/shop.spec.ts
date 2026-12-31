@@ -115,7 +115,7 @@ test('a shop day: settings, sale, expense approval, creditor and report', async 
   expect(errors).toEqual([]);
 });
 
-test('owner refunds a sale, corrects a count and downloads the records', async ({ page }) => {
+test('owner refunds a sale, corrects a count, counts the till and downloads the records', async ({ page }) => {
   await login(page, 'owner');
   await expect(page.locator('h1')).toHaveText('Business overview', { timeout: 15000 });
   await go(page, 'Point of Sale');
@@ -148,7 +148,22 @@ test('owner refunds a sale, corrects a count and downloads the records', async (
 
   await go(page, 'Accounts');
   await expect(page.locator('section', { hasText: 'Stock count losses' }).last()).toContainText('USD', { timeout: 15000 });
+  await button(page, 'Count till').click();
+  const till = page.getByRole('dialog');
+  const shown = (await till.locator('strong').innerText()).replace(/[^\d.]/g, '');
+  await button(page, 'Save till count').click();
+  await expect(till.getByRole('alert')).toContainText('USD cash counted must be a number');
+  await till.getByLabel('USD cash counted').fill((Number(shown) - 2).toFixed(2));
+  await till.getByLabel('Notes').fill('Evening');
   await page.setViewportSize({ width: 390, height: 900 });
+  await page.screenshot({ path: 'artifacts/S07/till-390.png' });
+  await button(page, 'Save till count').click();
+  await expect(status(page)).toContainText('Till count saved. Short USD 2.00.', { timeout: 15000 });
+  await expect(page.locator('section', { hasText: 'Till differences' }).last()).toContainText('−USD 2.00', { timeout: 15000 });
+  await page.getByRole('tab', { name: 'Till counts' }).click();
+  await expect(page.getByText('Short USD 2.00', { exact: true })).toBeVisible();
+  await page.screenshot({ path: 'artifacts/S07/counts-390.png', fullPage: true });
+  await page.getByRole('tab', { name: 'Reports' }).click();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: 'artifacts/S06/accounts-390.png', fullPage: true });
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -158,6 +173,9 @@ test('owner refunds a sale, corrects a count and downloads the records', async (
   const records = JSON.parse(readFileSync(await (await download).path(), 'utf8'));
   expect(records.refunds).toHaveLength(1);
   expect(records.stockAdjustments[0].reason).toBe('Missing');
+  expect(records.tillCounts[0].differenceMinor).toBe(-200);
   expect(records.sales[0].createdAt).toMatch(/^\d{4}-\d\d-\d\dT/);
   await expect(status(page)).toContainText('Saved');
+  await page.getByRole('navigation').getByRole('button').first().click();
+  await expect(page.getByRole('button', { name: /Till count today/ })).toContainText('Short USD 2.00', { timeout: 15000 });
 });

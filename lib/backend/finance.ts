@@ -14,7 +14,8 @@ type Classification =
   | 'INVENTORY_PURCHASE'
   | 'OPERATING_EXPENSE'
   | 'CREDITOR_REPAYMENT'
-  | 'INTERNAL_TRANSFER';
+  | 'INTERNAL_TRANSFER'
+  | 'TILL_DIFFERENCE';
 export type Rate = { zigPerUsd: string; version: string; configuredAt: Timestamp };
 export type Fx = { usdMinor: number; rate: Rate | null };
 
