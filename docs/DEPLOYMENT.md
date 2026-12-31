@@ -38,5 +38,5 @@ The owner uses "Forgot password?" to set a password, then sets both opening bala
 
 - Workers' sales enter the accounts when the owner's app is open. Until then they are stored safely and stock is already correct.
 - Firestore's free plan allows 50,000 reads and 20,000 writes a day. Beyond that the shop stops until the next day. A three-product sale uses about 16 writes. Watch the Usage tab in the first weeks.
-- The free plan has no automatic database backups.
+- The free plan has no automatic database backups. The owner can download a month of records in Settings. It is a copy for safekeeping, and there is no restore screen.
 - A sale needs internet. There is no offline mode.

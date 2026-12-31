@@ -4,6 +4,7 @@ import { db } from '@/lib/firebase';
 import { Button, Card } from './controls';
 import { useCommand } from './commands';
 import { Failure, Input } from './fields';
+import Records from './records';
 
 type Business = { businessName: string; address: string; phone: string; receiptFooter: string };
 function useDocument<T>(collectionName: string, id: string) {
@@ -66,6 +67,7 @@ export default function Settings() {
           <Button type="submit" disabled={setRate.busy}>{setRate.busy ? 'Saving…' : 'Update rate'}</Button>
         </form>
       </Card>
+      <Records />
     </section>
   );
 }

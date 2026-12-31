@@ -19,9 +19,13 @@ Costs and balances are confidential, so a cashier's browser must never read them
 1. **Selling (cashier or owner), `completeSale`.** One transaction creates `sales/{id}` with `posted: false` and lowers each product's `quantityMilli`. The rules check the cashier, time, prices, line totals, running totals, exchange rate, payment and the exact stock decrease. The receipt cannot be edited or deleted.
 2. **Posting (owner's app only), `postSales`.** In order of sale time, one transaction per sale credits the account, writes the ledger entry, takes the cost from `productFinancials`, writes `stockMovements` and `saleFinancials`, adds to `dailySummaries/{date}` and sets `posted: true`. It runs when an unposted sale appears, and before anything that depends on balances or average cost.
 
-So `products.quantityMilli` is what is on the shelf, and `productFinancials.quantityMilli` is what has been costed. They are equal once every sale is posted. Overview warns when they are not. Posting also adds each receipt up again and flags one that does not match with `needsReview`.
+So `products.quantityMilli` is what is on the shelf, and `productFinancials.quantityMilli` is what has been costed. They are equal once every sale is posted. Overview warns when they are not, and `countStock` sets both to the physical count. Posting also adds each receipt up again and flags one that does not match with `needsReview`.
 
 Sales wait, without being lost, until both opening balances are set.
+
+## Corrections
+
+`lib/backend/corrections.ts` holds `refundSale` and `countStock`, both owner-only. `refunds/{saleId}` shares the sale's ID and is create-only, which is what stops a second refund. Reports subtract `refunds` and `stockAdjustments` on the day they happen. `dailySummaries` holds sales before refunds.
 
 ## Limits
 

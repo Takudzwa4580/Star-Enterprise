@@ -4,9 +4,10 @@ import { command, db } from '@/lib/firebase';
 import type { Product, Money } from '@/lib/backend/contracts';
 import { Badge, Button, Card, FieldLabel, SearchBox } from './controls';
 import { explain } from './commands';
+import CountForm from './count';
 
 type Item = Product & { id: string; unit: string; minimumStockMilli: number };
-type Mode = 'Add Product' | 'Edit Product' | 'Add Stock' | 'Archive Product' | 'Details';
+type Mode = 'Add Product' | 'Edit Product' | 'Add Stock' | 'Archive Product' | 'Count Stock' | 'Details';
 type Entry = {
   id: string;
   createdAt: Timestamp;
@@ -291,6 +292,9 @@ function Editor({
                 <Button variant="secondary" onClick={() => open('Edit Product')}>
                   Edit Product
                 </Button>
+                <Button variant="secondary" onClick={() => open('Count Stock')}>
+                  Count Stock
+                </Button>
                 <Button variant="danger" onClick={() => open('Archive Product')}>
                   Archive Product
                 </Button>
@@ -553,7 +557,15 @@ export default function Products({
                     })}
         </Card>
       )}
-      {editor &&
+      {editor?.mode === 'Count Stock' && item ? (
+        <CountForm
+          item={item}
+          close={(m) => {
+            setEditor(undefined);
+            setMessage(m);
+          }}
+        />
+      ) : editor &&
         (!editor.id || item ? (
           <Editor
             key={editor.mode}

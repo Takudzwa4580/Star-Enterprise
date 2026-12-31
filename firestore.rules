@@ -201,7 +201,7 @@ service cloud.firestore {
     match /{collection}/{id} {
       function history() {
         return collection in ['auditLogs', 'productKeys', 'stockPurchases', 'stockMovements', 'saleFinancials', 'expenses',
-          'financialTransactions', 'creditorRepayments'];
+          'financialTransactions', 'creditorRepayments', 'refunds', 'stockAdjustments'];
       }
       allow read: if (history() || collection in ['businesses', 'branches', 'settings']) && ownerRead();
       allow create: if history() && ownerCreate();

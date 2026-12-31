@@ -18,6 +18,7 @@ type Expense = { id: string; description: string; notes: string; amount: Money; 
 const labels: Record<string, string> = {
   OPENING_BALANCE: 'Opening balance',
   POS_SALE: 'Sale',
+  SALE_REFUND: 'Refund',
   INVENTORY_PURCHASE: 'Stock purchase',
   OPERATING_EXPENSE: 'Expense',
   CREDITOR_REPAYMENT: 'Creditor repayment',
@@ -93,18 +94,20 @@ function exportCsv(r: Report) {
     ['Star Enterprise report', r.from, r.to],
     [],
     ['Sales', r.salesCount],
-    ['Revenue USD', usd(r.revenueMinor)],
+    ['Revenue after refunds USD', usd(r.revenueMinor)],
+    ['Refunds USD', usd(r.refunds.minor)],
     ['Cost of goods sold USD', usd(r.cogsMinor)],
     ['Gross profit USD', usd(r.grossProfitMinor)],
     ['Expenses USD', usd(r.expensesMinor)],
+    ['Stock count losses USD', usd(r.stockLossMinor)],
     ['Net operating profit USD', usd(r.netProfitMinor)],
     ['Stock bought, paid USD', usd(r.purchases.paidMinor)],
     ['Stock bought, credit USD', usd(r.purchases.creditMinor)],
     ['Creditor repayments USD', usd(r.repaymentsMinor)],
     ['Exchange difference on debts USD', usd(r.exchangeGainMinor)],
     [],
-    ['Date', 'Revenue', 'Cost of goods', 'Expenses', 'Net profit'],
-    ...r.daily.map((d) => [d.date, usd(d.revenueMinor), usd(d.cogsMinor), usd(d.expensesMinor), usd(d.netProfitMinor)]),
+    ['Date', 'Revenue', 'Cost of goods', 'Expenses', 'Stock losses', 'Net profit'],
+    ...r.daily.map((d) => [d.date, usd(d.revenueMinor), usd(d.cogsMinor), usd(d.expensesMinor), usd(d.stockLossMinor), usd(d.netProfitMinor)]),
     [],
     ['Product', 'Quantity', 'Unit', 'USD sales', 'ZiG sales'],
     ...r.products.map((p) => [p.name, p.quantityMilli / 1000, p.unit, usd(p.usd), usd(p.zig)]),
@@ -181,13 +184,14 @@ export default function Accounts() {
           {r && (
             <>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                <Stat label="Revenue" value={money(r.revenueMinor)} detail={`${r.salesCount} completed sales`} />
+                <Stat label="Revenue" value={money(r.revenueMinor)} detail={`${r.salesCount} sales${r.refunds.count ? `, less ${money(r.refunds.minor)} refunded` : ''}`} />
                 <Stat label="Cost of goods sold" value={money(r.cogsMinor)} detail="At historical cost" />
                 <Stat label="Gross profit" value={money(r.grossProfitMinor)} detail="Revenue less cost of goods" alert={r.grossProfitMinor < 0} />
                 <Stat label="Expenses" value={money(r.expensesMinor)} detail="Approved expenses" />
-                <Stat label="Net operating profit" value={money(r.netProfitMinor)} detail="Gross profit less expenses" alert={r.netProfitMinor < 0} />
+                <Stat label="Net operating profit" value={money(r.netProfitMinor)} detail={r.stockLossMinor ? 'Gross profit less expenses and stock losses' : 'Gross profit less expenses'} alert={r.netProfitMinor < 0} />
                 <Stat label="Stock purchases" value={money(r.purchases.paidMinor + r.purchases.creditMinor)} detail={`${money(r.purchases.creditMinor)} on credit. Not an expense`} />
                 <Stat label="Creditor repayments" value={money(r.repaymentsMinor)} detail="Not an expense" />
+                {!!r.stockLossMinor && <Stat label="Stock count losses" value={money(r.stockLossMinor)} detail="Missing stock less extra stock found" alert={r.stockLossMinor > 0} />}
                 <Stat label="Exchange difference" value={money(r.exchangeGainMinor)} detail="On ZiG debts, outside operating profit" alert={r.exchangeGainMinor < 0} />
               </div>
               {!!r.waiting && <p role="alert">Some sales are not in this report yet. Set both opening balances to add them.</p>}
@@ -208,7 +212,7 @@ export default function Accounts() {
                 </div>
               </Card>
               <div className="grid gap-3 lg:grid-cols-2">
-                <Card title="Products sold">
+                <Card title={'Products sold' + (r.refunds.count ? ' (before refunds)' : '')}>
                   {!r.products.length && <p className="p-4">No sales in this period.</p>}
                   {r.products.map((p) => (
                     <p key={p.productId} className="flex justify-between gap-3 border-b px-4 py-2 last:border-0">
@@ -217,7 +221,7 @@ export default function Accounts() {
                     </p>
                   ))}
                 </Card>
-                <Card title="Sales by cashier">
+                <Card title={'Sales by cashier' + (r.refunds.count ? ' (before refunds)' : '')}>
                   {!r.cashiers.length && <p className="p-4">No sales in this period.</p>}
                   {r.cashiers.map((c) => (
                     <p key={c.uid} className="flex justify-between border-b px-4 py-2 last:border-0">

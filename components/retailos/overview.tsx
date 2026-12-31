@@ -47,7 +47,7 @@ export default function Overview({ pending, unposted, go }: { pending: number; u
       )}
       {!!mismatches.length && (
         <Card className="space-y-1 border-[#f0d9a8] bg-[#fffaf0] p-4">
-          <p role="alert" className="font-semibold">Stock does not match the sales records. Count these products and check recent sales.</p>
+          <p role="alert" className="font-semibold">Stock does not match the sales records. Check recent sales, then open each product and choose Count Stock.</p>
           {mismatches.slice(0, 5).map((p) => <p key={p.id}>{p.name}</p>)}
           {mismatches.length > 5 && <p>And {mismatches.length - 5} more</p>}
         </Card>
@@ -61,7 +61,7 @@ export default function Overview({ pending, unposted, go }: { pending: number; u
         <Stat label="Revenue" value={r ? money(r.revenueMinor) : '—'} detail={r ? `${r.salesCount} sales` : 'Loading'} />
         <Stat label="Gross profit" value={r ? money(r.grossProfitMinor) : '—'} detail="Revenue less cost of goods" alert={!!r && r.grossProfitMinor < 0} />
         <Stat label="Expenses" value={r ? money(r.expensesMinor) : '—'} detail="Approved today" />
-        <Stat label="Net operating profit" value={r ? money(r.netProfitMinor) : '—'} detail="Gross profit less expenses" alert={!!r && r.netProfitMinor < 0} />
+        <Stat label="Net operating profit" value={r ? money(r.netProfitMinor) : '—'} detail={r?.stockLossMinor ? 'Less expenses and stock losses' : 'Gross profit less expenses'} alert={!!r && r.netProfitMinor < 0} />
       </div>
       <div className="grid gap-3 lg:grid-cols-2">
         <Card title="Stock needing attention" action={<Button variant="ghost" onClick={() => go('products')}>View products</Button>}>
