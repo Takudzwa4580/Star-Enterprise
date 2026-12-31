@@ -25,7 +25,7 @@ Sales wait, without being lost, until both opening balances are set.
 
 ## Corrections
 
-`lib/backend/corrections.ts` holds `refundSale` and `countStock`, both owner-only. `refunds/{saleId}` shares the sale's ID and is create-only, which is what stops a second refund. Reports subtract `refunds` and `stockAdjustments` on the day they happen. `dailySummaries` holds sales before refunds.
+`lib/backend/corrections.ts` holds `refundSale`, `countStock` and `countTill`, all owner-only. `refunds/{saleId}` shares the sale's ID and is create-only, which is what stops a second refund. `countTill` posts a `TILL_DIFFERENCE` ledger entry so USD Cash equals the counted cash. Reports include `refunds`, `stockAdjustments` and `tillCounts` on the day they happen. `dailySummaries` holds sales before refunds.
 
 ## Limits
 
