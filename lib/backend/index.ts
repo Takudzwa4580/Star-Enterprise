@@ -1,5 +1,6 @@
 import { markNotificationRead, reviewApproval, submitProductRequest } from './approvals';
 import type { Context } from './core';
+import { countStock, refundSale } from './corrections';
 import { manageFinance } from './finance';
 import { getReport, manageCreditor, recordExpense, updateSettings } from './operations';
 import { postSales } from './posting';
@@ -18,6 +19,7 @@ const current =
 
 export const commands = {
   completeSale,
+  countStock: current(countStock),
   getCheckoutRate,
   getReport,
   manageCreditor: current(manageCreditor, ['repay']),
@@ -27,6 +29,7 @@ export const commands = {
   markNotificationRead,
   postSales,
   recordExpense: current(recordExpense),
+  refundSale: current(refundSale),
   reviewApproval,
   submitProductRequest,
   updateSettings,

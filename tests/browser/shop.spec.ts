@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -105,11 +106,58 @@ test('a shop day: settings, sale, expense approval, creditor and report', async 
   expect((await download).suggestedFilename()).toContain('star-enterprise');
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.screenshot({ path: `artifacts/S05/accounts-${width}.png`, fullPage: true });
     await cashier.setViewportSize({ width, height: 900 });
     expect(await cashier.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await cashier.screenshot({ path: `artifacts/S05/pos-${width}.png`, fullPage: true });
   }
   expect(errors).toEqual([]);
+});
+
+test('owner refunds a sale, corrects a count and downloads the records', async ({ page }) => {
+  await login(page, 'owner');
+  await expect(page.locator('h1')).toHaveText('Business overview', { timeout: 15000 });
+  await go(page, 'Point of Sale');
+  await page.getByRole('button', { name: /^Rice/ }).click();
+  await page.getByLabel('Cash received').fill('3.50');
+  await button(page, 'Complete sale').click();
+  const receipt = page.getByRole('dialog');
+  await expect(receipt).toContainText('Change USD 0.00', { timeout: 15000 });
+  await button(page, 'Refund').click(); // Enabled once the sale is in the accounts.
+  await receipt.getByLabel('Reason').fill('Torn bag');
+  await receipt.getByLabel('Refund quantity of Rice').fill('2');
+  await button(page, 'Confirm refund').click();
+  await expect(receipt.getByRole('alert')).toContainText('more than was sold');
+  await receipt.getByLabel('Refund quantity of Rice').fill('1');
+  await receipt.getByLabel('Rice back on the shelf').uncheck();
+  await page.screenshot({ path: 'artifacts/S06/refund.png' });
+  await button(page, 'Confirm refund').click();
+  await expect(receipt).toContainText('Refunded USD 3.50 · Torn bag', { timeout: 15000 });
+  await expect(button(page, 'Refund')).toHaveCount(0);
+  await button(page, 'Close').click();
+
+  await go(page, 'Products & Inventory');
+  await button(page, 'Rice').click();
+  await button(page, 'Count Stock').click();
+  await page.getByLabel('Counted quantity').fill('0.5');
+  await page.getByLabel('Reason').fill('Missing');
+  await button(page, 'Save count').click();
+  await expect(status(page)).toContainText('Stock count saved');
+  await expect(page.getByRole('row').filter({ hasText: 'R1' })).toContainText('0.5 each');
+
+  await go(page, 'Accounts');
+  await expect(page.locator('section', { hasText: 'Stock count losses' }).last()).toContainText('USD', { timeout: 15000 });
+  await page.setViewportSize({ width: 390, height: 900 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: 'artifacts/S06/accounts-390.png', fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await go(page, 'Settings');
+  const download = page.waitForEvent('download');
+  await button(page, 'Download records').click();
+  const records = JSON.parse(readFileSync(await (await download).path(), 'utf8'));
+  expect(records.refunds).toHaveLength(1);
+  expect(records.stockAdjustments[0].reason).toBe('Missing');
+  expect(records.sales[0].createdAt).toMatch(/^\d{4}-\d\d-\d\dT/);
+  await expect(status(page)).toContainText('Saved');
 });

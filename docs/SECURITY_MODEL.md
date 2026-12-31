@@ -9,11 +9,12 @@
 | Product, stock or expense changes | Direct or review | Submit only |
 | Requests and receipts | All | Own only |
 | Accounts, revenue, costs, valuations, profit, creditors, audit | Yes | Deny |
+| Refunds, stock counts and record downloads | Yes | Deny |
 | Team and configuration | Yes | Deny |
 
 - Everything is denied unless a rule allows it. Every rule checks an active profile in this business and branch, so suspension takes effect at once.
 - A worker can lower stock only by the exact amount on a new receipt in their own name at the current price.
-- History (ledger, movements, purchases, expenses, repayments, sale costs, audit) can be created by an owner and never changed. Nothing can be deleted.
+- History (ledger, movements, purchases, expenses, repayments, sale costs, refunds, stock counts, audit) can be created by an owner and never changed. Nothing can be deleted.
 - The app cannot create, promote or edit an owner.
 - Registering a login gives no access without a profile created by the owner.
 

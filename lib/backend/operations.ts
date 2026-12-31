@@ -171,11 +171,13 @@ export async function getReport(ctx: Context, value: unknown) {
         orderBy(field),
       ),
     );
-  const [summaries, expenses, purchases, repayments] = await Promise.all([
+  const [summaries, expenses, purchases, repayments, refunds, adjustments] = await Promise.all([
     rows('dailySummaries', 'date', from, to),
     rows('expenses', 'expenseDate', from, to),
     rows('stockPurchases', 'createdAt', start, end, true),
     rows('creditorRepayments', 'createdAt', start, end, true),
+    rows('refunds', 'createdAt', start, end, true),
+    rows('stockAdjustments', 'createdAt', start, end, true),
   ]);
 
   const daily = Array.from({ length: days }, (_, i) => ({
@@ -183,6 +185,7 @@ export async function getReport(ctx: Context, value: unknown) {
     revenueMinor: 0,
     cogsMinor: 0,
     expensesMinor: 0,
+    stockLossMinor: 0,
     netProfitMinor: 0,
   }));
   const byDate = new Map(daily.map((d) => [d.date, d]));
@@ -216,7 +219,17 @@ export async function getReport(ctx: Context, value: unknown) {
     }
   }
   for (const row of expenses.docs) byDate.get(row.get('expenseDate'))!.expensesMinor += int(row.get('usdMinor'), 1);
-  for (const d of daily) d.netProfitMinor = d.revenueMinor - d.cogsMinor - d.expensesMinor;
+  const dayOf = (at: Timestamp) => byDate.get(businessDay(at.toMillis()))!;
+  // Refunds reduce revenue on the day the money went back, never the day of the sale.
+  let refundsMinor = 0;
+  for (const row of refunds.docs) {
+    const day = dayOf(row.get('createdAt'));
+    day.revenueMinor -= int(row.get('usdMinor'), 1);
+    day.cogsMinor -= int(row.get('returnedCostUsdMinor'));
+    refundsMinor += int(row.get('usdMinor'), 1);
+  }
+  for (const row of adjustments.docs) dayOf(row.get('createdAt')).stockLossMinor -= Number(row.get('valueUsdMinor'));
+  for (const d of daily) d.netProfitMinor = d.revenueMinor - d.cogsMinor - d.expensesMinor - d.stockLossMinor;
 
   const bought = { paidMinor: 0, creditMinor: 0 };
   for (const row of purchases.docs) {
@@ -224,7 +237,7 @@ export async function getReport(ctx: Context, value: unknown) {
     if (status === 'paid') bought.paidMinor += int(row.get('usdMinor'), 1);
     if (status === 'unpaid') bought.creditMinor += int(row.get('usdMinor'), 1);
   }
-  const total = (field: 'revenueMinor' | 'cogsMinor' | 'expensesMinor' | 'netProfitMinor') =>
+  const total = (field: 'revenueMinor' | 'cogsMinor' | 'expensesMinor' | 'stockLossMinor' | 'netProfitMinor') =>
     daily.reduce((n, d) => n + d[field], 0);
   const repaid = (field: string) => repayments.docs.reduce((n, d) => n + Number(d.get(field)), 0);
   return {
@@ -235,7 +248,9 @@ export async function getReport(ctx: Context, value: unknown) {
     cogsMinor: total('cogsMinor'),
     grossProfitMinor: total('revenueMinor') - total('cogsMinor'),
     expensesMinor: total('expensesMinor'),
+    stockLossMinor: total('stockLossMinor'),
     netProfitMinor: total('netProfitMinor'),
+    refunds: { count: refunds.size, minor: refundsMinor },
     purchases: bought,
     repaymentsMinor: repaid('usdMinor'),
     exchangeGainMinor: repaid('exchangeGainUsdMinor'),

@@ -10,6 +10,7 @@ export type Account = keyof typeof names;
 type Classification =
   | 'OPENING_BALANCE'
   | 'POS_SALE'
+  | 'SALE_REFUND'
   | 'INVENTORY_PURCHASE'
   | 'OPERATING_EXPENSE'
   | 'CREDITOR_REPAYMENT'
@@ -114,7 +115,7 @@ export async function debit(
   ctx: Context,
   tx: Transaction,
   id: Account,
-  type: 'OPERATING_EXPENSE' | 'CREDITOR_REPAYMENT' | 'INVENTORY_PURCHASE',
+  type: 'SALE_REFUND' | 'OPERATING_EXPENSE' | 'CREDITOR_REPAYMENT' | 'INVENTORY_PURCHASE',
   amount: Money,
   fx: Fx,
   actorUid: string,

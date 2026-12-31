@@ -8,6 +8,7 @@ import { Button, Card, FieldLabel, SearchBox, cn } from './controls';
 import { explain, useCommand } from './commands';
 import Dialog from './dialog';
 import ExpenseForm from './expense';
+import RefundForm from './refund';
 import { Failure } from './fields';
 import { lineTotal, money, parseAmount, quoteTotal } from './money';
 import { quantity, useRecords } from './products';
@@ -17,6 +18,7 @@ type Line = { id: string; qty: string; price: Item['sellingPrice'] };
 type Rate = { zigPerUsd: string; version: string };
 type Receipt = {
   id: string;
+  posted?: boolean;
   receiptNumber: string;
   cashierName: string;
   createdAt?: Timestamp;
@@ -28,7 +30,11 @@ type Receipt = {
 type Heading = { businessName?: string; address?: string; phone?: string; receiptFooter?: string };
 const getRate = command<Rate>('getCheckoutRate');
 
-function ReceiptView({ id, close }: { id: string; close: () => void }) {
+type Refund = { amount: { currency: string; minor: number }; full: boolean; reason: string; createdAt?: Timestamp };
+
+function ReceiptView({ id, owner, close }: { id: string; owner: boolean; close: () => void }) {
+  const [refund, setRefund] = useState<Refund | null>();
+  const [refunding, setRefunding] = useState(false);
   const [sale, setSale] = useState<Receipt | null>();
   const [heading, setHeading] = useState<Heading>({});
   useEffect(() => {
@@ -36,8 +42,10 @@ function ReceiptView({ id, close }: { id: string; close: () => void }) {
       onSnapshot(doc(db, 'sales', id), (s) => setSale(s.exists() ? ({ ...s.data(), id } as Receipt) : null), () => setSale(null)),
       onSnapshot(doc(db, 'settings', 'business'), (s) => setHeading(s.data() ?? {}), () => setHeading({})),
     ];
+    if (owner) stops.push(onSnapshot(doc(db, 'refunds', id), (s) => setRefund((s.data() as Refund) ?? null), () => setRefund(undefined)));
     return () => stops.forEach((stop) => stop());
-  }, [id]);
+  }, [id, owner]);
+  if (refunding && sale) return <RefundForm sale={sale} close={() => setRefunding(false)} />;
   return (
     <Dialog title="Receipt" close={close}>
       {!sale ? (
@@ -85,9 +93,21 @@ function ReceiptView({ id, close }: { id: string; close: () => void }) {
             {sale.payment.reference && <p>Ref: {sale.payment.reference}</p>}
             {heading.receiptFooter && <p className="border-t border-dashed pt-2 text-center">{heading.receiptFooter}</p>}
           </div>
-          <Button onClick={() => window.print()}>
-            <Printer size={14} /> Print receipt
-          </Button>
+          {refund && (
+            <p role="status" className="rounded-lg bg-[#fff6e5] p-3 text-[#8a5a00]">
+              {refund.full ? 'Refunded' : 'Partly refunded'} {money(refund.amount.minor, refund.amount.currency)} · {refund.reason}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => window.print()}>
+              <Printer size={14} /> Print receipt
+            </Button>
+            {owner && refund === null && (
+              <Button variant="secondary" disabled={!sale.posted} onClick={() => setRefunding(true)}>
+                <RotateCcw size={14} /> Refund
+              </Button>
+            )}
+          </div>
         </>
       )}
     </Dialog>
@@ -513,7 +533,7 @@ export default function Pos({ uid, owner }: { uid: string; owner: boolean }) {
       {view === 'history' && (
         <History uid={uid} owner={owner} open={(receipt) => setView({ receipt })} close={() => setView(undefined)} />
       )}
-      {typeof view === 'object' && <ReceiptView id={view.receipt} close={() => setView(undefined)} />}
+      {typeof view === 'object' && <ReceiptView key={view.receipt} id={view.receipt} owner={owner} close={() => setView(undefined)} />}
     </section>
   );
 }

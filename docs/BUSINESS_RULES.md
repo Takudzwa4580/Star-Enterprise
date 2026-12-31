@@ -1,7 +1,7 @@
 # Transaction rules
 Ordinary checkout needs no approval. Worker proposals for products, added stock and unclassified expenses wait for owner review. Rejection changes no official stock or money. Record expenses using a small POS action. A creditor is a person or business Star Enterprise owes. Repayments reduce debt and the paying account together and cannot exceed outstanding debt.
 
-Basic accounting must reconcile revenue less historical cost of goods with gross profit, then deduct eligible operating expenses once. Preserve losses. Track purchases separately from expenses and preserve weighted-average inventory costs and sale-time snapshots. Never add unlike currencies without an approved rate. Tax, shifts, returns and receipt policies remain open.
+Basic accounting must reconcile revenue less historical cost of goods with gross profit, then deduct eligible operating expenses once. Preserve losses. Track purchases separately from expenses and preserve weighted-average inventory costs and sale-time snapshots. Never add unlike currencies without an approved rate. Tax and shift policies remain open. Refunds and stock counts follow the S06 rules below.
 
 ## S04A accounts and purchases
 
@@ -13,8 +13,15 @@ Opening inventory creates no settlement. Paid additions debit exactly one select
 
 ## S04B checkout and inventory depletion
 
-Owners and workers may sell immediately. One cart contains 1–50 distinct active products, one payment method and one payment currency. Quantities are positive integer thousandths. The authoritative selling price must match the cashier's displayed amount and currency. Reject prices or line totals of zero, unavailable stock, changed quotes and unsafe integers.
+Owners and workers may sell immediately. One cart contains 1–25 distinct active products, one payment method and one payment currency. Quantities are positive integer thousandths. The authoritative selling price must match the cashier's displayed amount and currency. Reject prices or line totals of zero, unavailable stock, changed quotes and unsafe integers.
 
 Round each line to original minor units, half up. Sum by catalogue currency. Preserve native amounts and convert only the foreign subtotal once for each target currency. USD revenue equals the USD subtotal plus the USD equivalent of the ZiG subtotal. A ZiG payment equals the ZiG subtotal plus the converted USD subtotal. The payment must convert back to exactly the USD credit. If currency precision prevents reconciliation, require USD payment. Never reprice historical sales. Cash tendered must cover the amount due. Change uses the payment currency and only the net sale is credited. Online requires cashier confirmation of the exact amount. There is no external provider verification.
 
 Maintain native inventory value and its USD acquisition basis as separate weighted pools. New stock adds its posted rounded cost and recognized USD amount, so successive fractional receipts retain all recognized minor units. Preserve the S03 micro-unit average as historical price evidence. Allocate each pool's carrying value times sold quantity divided by available quantity, half up, with exact integer intermediates. Subtract that cost from the pool. Full depletion consumes the residual, including any prior rounding. Historical USD cost uses acquisition values, never the current sales rate. Gross profit equals USD revenue less historical USD COGS and may be negative.
+
+## S06 refunds and stock counts
+
+Only the owner can refund or count stock. Both add history and never change the original records.
+
+- **Refund.** A sale can be refunded once, for some or all of its items, in the currency paid and at the rate of that sale. A full refund returns exactly what was paid. The chosen account must hold enough. Revenue falls on the day of the refund, not the day of the sale. Items returned to the shelf restore their stock and original cost. Items that are not returned keep their cost as a loss.
+- **Stock count.** The count replaces both the shelf quantity and the costed quantity. Missing stock is a loss at its carrying cost and reduces net operating profit. Extra stock found is a gain. Waiting sales are entered first.
